@@ -106,8 +106,21 @@ importers:
         specifier: ^7.3.0
         version: 7.3.0
 
+  apps/demo:
+    dependencies:
+      '@availo/demo':
+        specifier: workspace:*
+        version: link:../../packages/demo
+    devDependencies:
+      vite:
+        specifier: ^8.3.1
+        version: 8.3.1(@types/node@26.6.3)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.15)
+
   apps/gate:
     dependencies:
+      '@availo/demo':
+        specifier: workspace:*
+        version: link:../../packages/demo
       '@availo/gate-client':
         specifier: workspace:*
         version: link:../../packages/gate-client
@@ -151,6 +164,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@availo/demo':
+        specifier: workspace:*
+        version: link:../../packages/demo
       '@availo/pass':
         specifier: workspace:*
         version: link:../../packages/pass
@@ -204,6 +220,18 @@ importers:
       '@types/pg':
         specifier: ^8.11.0
         version: 8.23.1
+
+  packages/demo:
+    dependencies:
+      '@availo/engine':
+        specifier: workspace:*
+        version: link:../engine
+      '@availo/pass':
+        specifier: workspace:*
+        version: link:../pass
+      '@availo/shared':
+        specifier: workspace:*
+        version: link:../shared
 
   packages/engine: {}
 

@@ -1,0 +1,16 @@
+{
+  "name": "@availo/demo-page",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build && pnpm --filter @availo/web exec vite build --mode demo --outDir ../demo/dist/driver --emptyOutDir && pnpm --filter @availo/gate exec vite build --mode demo --outDir ../demo/dist/gate --emptyOutDir",
+    "preview": "vite preview --port 4180 --strictPort"
+  },
+  "dependencies": {
+    "@availo/demo": "workspace:*"
+  },
+  "devDependencies": {
+    "vite": "^8.3.1"
+  }
+}

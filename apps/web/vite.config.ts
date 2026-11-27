@@ -3,10 +3,12 @@ import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 
 // NFR-ARC-07: an installable web app with no native-only dependency.
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  // The demo is served from a sub-folder of a hosted page, with no service worker.
+  base: mode === "demo" ? "./" : "/",
   plugins: [
     react(),
-    VitePWA({
+    mode !== "demo" && VitePWA({
       registerType: "autoUpdate",
       injectRegister: "auto",
       manifest: {
@@ -34,4 +36,4 @@ export default defineConfig({
   ],
   server: { port: 5173, strictPort: true },
   preview: { port: 4173, strictPort: true },
-});
+}));

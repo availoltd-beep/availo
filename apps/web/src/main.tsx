@@ -3,4 +3,15 @@ import { createRoot } from "react-dom/client";
 import "@availo/ui/styles.css";
 import { App } from "./App.js";
 
-createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
+function start() {
+  createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);
+}
+
+// The clickable demo (vite --mode demo) swaps the network for a stand-in server on the page around the app.
+if (import.meta.env.VITE_DEMO) {
+  void import("@availo/demo/shim").then(({ installDemo }) => {
+    if (installDemo("driver", (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, ""))) start();
+  });
+} else {
+  start();
+}

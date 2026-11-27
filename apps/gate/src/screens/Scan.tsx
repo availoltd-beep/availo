@@ -17,7 +17,24 @@ export function Scan() {
   const video = useRef<HTMLVideoElement>(null);
   const [error, setError] = useState<string>();
 
+  async function verify(text: string) {
+    const t0 = performance.now();
+    const result = await g.device.client.scan(text);
+    g.setResult({ v: result, ms: performance.now() - t0, offline: !g.online });
+    navigate("/result", true);
+  }
+
+  // The clickable demo has no camera: it reads the code the driver's phone is showing on the same page.
+  const demoScan = import.meta.env.VITE_DEMO
+    ? () => {
+        const text = (window as unknown as { __availoDemoScan?: () => string | null }).__availoDemoScan?.();
+        if (text) void verify(text);
+        else setError("Open a pass on the driver's phone first, then scan it.");
+      }
+    : null;
+
   useEffect(() => {
+    if (import.meta.env.VITE_DEMO) return undefined; // no camera in the demo page; see demoScan
     let stream: MediaStream | null = null;
     let stop = false;
     const canvas = document.createElement("canvas");
@@ -33,11 +50,8 @@ export function Scan() {
         const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
         const found = jsQR(img.data, img.width, img.height, { inversionAttempts: "dontInvert" });
         if (found?.data) {
-          const t0 = performance.now();
-          const result = await g.device.client.scan(found.data);
-          g.setResult({ v: result, ms: performance.now() - t0, offline: !g.online });
           stop = true;
-          navigate("/result", true);
+          await verify(found.data);
           return;
         }
       }
@@ -66,6 +80,7 @@ export function Scan() {
         )}
         <p className="av-note" style={{ textAlign: "center" }}>Hold the driver&apos;s phone inside the frame.</p>
         <div className="av-spacer" />
+        {demoScan ? <Button icon="scan" onClick={demoScan}>Scan the driver&apos;s phone</Button> : null}
         <div className="av-btn-grid">
           <Button variant="outline" icon="keypad" onClick={() => navigate("/pin", true)}>PIN</Button>
           <Button variant="outline" icon="search" onClick={() => navigate("/plate", true)}>Plate</Button>

@@ -82,7 +82,7 @@ export function Pass({ reservationId }: { reservationId: string }) {
           <div className="refresh">{pass.reference} · the code changes every 30 seconds</div>
         </section>
         <div className="av-inline-note"><span style={{ display: "flex" }}><Icon name="offline" size={20} /></span>Show this at the gate. It works without signal.</div>
-        {pass.earlyEntryMinutes > 0 ? <p className="av-note">You can enter from {pass.earlyEntryMinutes} minutes before your start. Your time still ends at {watTime(pass.window.end)}.</p> : null}
+        {pass.earlyEntryMinutes > 0 ? <p className="av-note">You can enter from {early(pass.earlyEntryMinutes)} before your start. Your time still ends at {watTime(pass.window.end)}.</p> : null}
         {lot.data?.gateDirections || lot.data?.entrancePhotoUrl ? (
           <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
             {lot.data.entrancePhotoUrl ? <img src={lot.data.entrancePhotoUrl} alt="The gate entrance" className="av-photo" style={{ objectFit: "cover" }} /> : null}
@@ -94,4 +94,12 @@ export function Pass({ reservationId }: { reservationId: string }) {
       </main>
     </Shell>
   );
+}
+
+/** "15 minutes", "1 hour", "1 hour 30 minutes", "12 hours". */
+function early(min: number): string {
+  const h = Math.floor(min / 60), m = min % 60;
+  const hs = h ? `${h} hour${h === 1 ? "" : "s"}` : "";
+  const ms = m ? `${m} minute${m === 1 ? "" : "s"}` : "";
+  return [hs, ms].filter(Boolean).join(" ");
 }

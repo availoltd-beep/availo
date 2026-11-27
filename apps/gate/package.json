@@ -9,6 +9,7 @@
     "preview": "vite preview --port 4174 --strictPort"
   },
   "dependencies": {
+    "@availo/demo": "workspace:*",
     "@availo/gate-client": "workspace:*",
     "@availo/pass": "workspace:*",
     "@availo/shared": "workspace:*",
