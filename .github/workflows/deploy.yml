@@ -2,7 +2,8 @@ name: deploy
 
 # Deploys main to production after CI passes on it (handover §4 item 6), or by hand.
 # Needs the GitHub "production" environment with:
-#   variables  AWS_DEPLOY_ROLE_ARN (stack output GitHubDeployRoleArn), CLOUDFLARE_ACCOUNT_ID
+#   variables  AWS_DEPLOY_ROLE_ARN (stack output GitHubDeployRoleArn), CLOUDFLARE_ACCOUNT_ID,
+#              SENTRY_DSN_APPS (optional: error reporting in the three apps)
 #   secrets    CLOUDFLARE_API_TOKEN
 on:
   workflow_run:
@@ -100,6 +101,7 @@ jobs:
         run: pnpm --filter "./apps/${{ matrix.dir }}" build
         env:
           VITE_API_URL: ${{ env.API_URL }}
+          VITE_SENTRY_DSN: ${{ vars.SENTRY_DSN_APPS }}
       - if: steps.present.outputs.yes == 'true'
         name: Publish to Cloudflare Pages
         run: pnpm dlx wrangler@4 pages deploy "apps/${{ matrix.dir }}/dist" --project-name "${{ matrix.project }}" --branch main --commit-dirty=true

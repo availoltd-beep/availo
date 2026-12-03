@@ -19,6 +19,8 @@ Production runs in two places: the driver, gate and console apps on **Cloudflare
 | `Dockerfile`, `apps/api/docker-entrypoint.sh` | The API image; migrates under an advisory lock, then starts |
 | `.github/workflows/deploy.yml` | After CI passes on `main`: builds and pushes the API image, rolls the service, checks `/health`, and publishes the three apps |
 | `.github/workflows/cloudflare-setup.yml` | Runs the Cloudflare set-up from GitHub |
+| `infra/aws/run-once.sh` | Runs the production seed or an MFA reset inside AWS, next to the database |
+| `packages/db/src/seed-production.ts` | SCIAN as a draft and the first administrator; nothing else |
 
 ## First-time set-up
 
@@ -28,11 +30,14 @@ Production runs in two places: the driver, gate and console apps on **Cloudflare
 4. **GitHub environment `production`.** Variables `AWS_DEPLOY_ROLE_ARN` (stack output) and `CLOUDFLARE_ACCOUNT_ID`; secret `CLOUDFLARE_API_TOKEN` (Account › Cloudflare Pages › Edit; Zone › DNS › Edit; Zone › Zone Settings › Edit).
 5. **Cloudflare.** Run the `cloudflare-setup` workflow with `api_target` set to the stack output `LoadBalancerDnsName`.
 6. **Deploy.** Run the `deploy` workflow, or merge to `main`.
-7. **Providers.** Paystack webhook `https://api.availasolutions.com/webhooks/paystack`. Termii delivery-report webhook `https://api.availasolutions.com/webhooks/termii`.
+7. **First administrator and SCIAN.** In CloudShell: `bash infra/aws/run-once.sh seed-production <your mobile> "<your name>"`. This creates SCIAN as a draft and you as the platform administrator. Sign in at `console.availasolutions.com`; the first sign-in sets up your authenticator app. Then set SCIAN's hours, bays, zones and rate, and add the gate phone and attendants.
+8. **Providers.** Paystack webhook `https://api.availasolutions.com/webhooks/paystack`. Termii delivery-report webhook `https://api.availasolutions.com/webhooks/termii`.
 
 ## Afterwards
 
 - Every merge to `main` that passes CI deploys itself.
 - Changing a secret: run `put-app-secrets.sh` again, then the restart command it prints.
 - Logs: CloudWatch log group `/availo/api`. Alarms: API server errors, no healthy API task, payment or refund errors, database storage and CPU.
+- Lost authenticator: `bash infra/aws/run-once.sh mfa-reset <mobile> "<reason>"` (audited); the administrator sets it up again at the next sign-in.
+- Error reporting: the API reads `SENTRY_DSN` from the app secret; the apps read the `SENTRY_DSN_APPS` variable at build time.
 - Database restore: RDS → `availo-production` → Restore to point in time (any second in the last 14 days, into a new instance).

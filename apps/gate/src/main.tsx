@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "@availo/ui/styles.css";
+import { initErrorReporting } from "@availo/ui/errors";
 import { App } from "./App.js";
 
 function start() {
@@ -13,5 +14,6 @@ if (import.meta.env.VITE_DEMO) {
     if (installDemo("gate", (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, ""))) start();
   });
 } else {
+  void initErrorReporting("gate", import.meta.env.VITE_SENTRY_DSN);
   start();
 }

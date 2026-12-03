@@ -10,4 +10,6 @@ if [ -z "${DATABASE_URL:-}" ]; then
 fi
 # Migrations run under an advisory lock, so instances starting together take turns.
 node_modules/.bin/tsx packages/db/src/migrate.ts
+# With arguments, run that one-off command (infra/aws/run-once.sh) instead of the API.
+if [ "$#" -gt 0 ]; then exec "$@"; fi
 exec node_modules/.bin/tsx apps/api/src/main.ts

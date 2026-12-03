@@ -84,6 +84,36 @@ export interface SeedResult {
   guests: Array<{ id: string; mobile: string; vehicleId: string }>;
 }
 
+export type SeedLocation = (typeof SEED.locations)[keyof typeof SEED.locations];
+
+/** One location with its pools, zones, opening hours and placeholder tariff. Call inside a transaction. */
+export async function insertLocation(client: pg.ClientBase, loc: SeedLocation, status: "draft" | "live"): Promise<string> {
+  const { rows: [property] } = await client.query<{ id: string }>(
+    "INSERT INTO property (name, kind) VALUES ($1, $2) RETURNING id", [loc.property.name, loc.property.kind]);
+  const total = Object.values(loc.pools).reduce((n: number, v) => n + (v as number), 0);
+  const { rows: [lot] } = await client.query<{ id: string }>(
+    `INSERT INTO lot (property_id, name, slug, profile, status, area, address, building, gate_directions, total_bays, status_changed_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now()) RETURNING id`,
+    [property!.id, loc.name, loc.slug, loc.profile, status, loc.area, loc.address, loc.building, loc.directions, total]);
+  for (const [kind, capacity] of Object.entries(loc.pools)) {
+    await client.query("INSERT INTO capacity_pool (lot_id, kind, capacity) VALUES ($1, $2, $3)", [lot!.id, kind, capacity]);
+  }
+  for (const [i, z] of loc.zones.entries()) {
+    await client.query(
+      "INSERT INTO zone (lot_id, code, label, serves, bays, direction, sort_order) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+      [lot!.id, z.code, z.label, z.serves, z.bays, z.direction, i]);
+  }
+  for (const [weekday, opens, closes] of loc.hours) {
+    await client.query("INSERT INTO opening_hours (lot_id, weekday, opens_min, closes_min) VALUES ($1, $2, $3, $4)",
+      [lot!.id, weekday, toMin(opens), toMin(closes)]);
+  }
+  await client.query(
+    `INSERT INTO tariff (lot_id, hourly_rate_kobo, min_hours, max_hours, effective_from, created_by)
+     VALUES ($1, $2, 1, 12, '2000-01-01', 'seed: placeholder rate pending OD-04')`,
+    [lot!.id, loc.rateKobo.toString()]);
+  return lot!.id;
+}
+
 export async function seed(client: pg.ClientBase): Promise<SeedResult> {
   const existing = await client.query("SELECT 1 FROM lot LIMIT 1");
   if (existing.rowCount) throw new Error("Refusing to seed: the database already has a lot.");
@@ -91,31 +121,8 @@ export async function seed(client: pg.ClientBase): Promise<SeedResult> {
   await client.query("BEGIN");
   try {
     const locations = {} as SeedResult["locations"];
-    for (const [key, loc] of Object.entries(SEED.locations) as Array<[keyof typeof SEED.locations, (typeof SEED.locations)[keyof typeof SEED.locations]]>) {
-      const { rows: [property] } = await client.query<{ id: string }>(
-        "INSERT INTO property (name, kind) VALUES ($1, $2) RETURNING id", [loc.property.name, loc.property.kind]);
-      const total = Object.values(loc.pools).reduce((n, v) => n + v, 0);
-      const { rows: [lot] } = await client.query<{ id: string }>(
-        `INSERT INTO lot (property_id, name, slug, profile, status, area, address, building, gate_directions, total_bays, status_changed_at)
-         VALUES ($1, $2, $3, $4, 'live', $5, $6, $7, $8, $9, now()) RETURNING id`,
-        [property!.id, loc.name, loc.slug, loc.profile, loc.area, loc.address, loc.building, loc.directions, total]);
-      for (const [kind, capacity] of Object.entries(loc.pools)) {
-        await client.query("INSERT INTO capacity_pool (lot_id, kind, capacity) VALUES ($1, $2, $3)", [lot!.id, kind, capacity]);
-      }
-      for (const [i, z] of loc.zones.entries()) {
-        await client.query(
-          "INSERT INTO zone (lot_id, code, label, serves, bays, direction, sort_order) VALUES ($1, $2, $3, $4, $5, $6, $7)",
-          [lot!.id, z.code, z.label, z.serves, z.bays, z.direction, i]);
-      }
-      for (const [weekday, opens, closes] of loc.hours) {
-        await client.query("INSERT INTO opening_hours (lot_id, weekday, opens_min, closes_min) VALUES ($1, $2, $3, $4)",
-          [lot!.id, weekday, toMin(opens), toMin(closes)]);
-      }
-      await client.query(
-        `INSERT INTO tariff (lot_id, hourly_rate_kobo, min_hours, max_hours, effective_from, created_by)
-         VALUES ($1, $2, 1, 12, '2000-01-01', 'seed: placeholder rate pending OD-04')`,
-        [lot!.id, loc.rateKobo.toString()]);
-      locations[key] = lot!.id;
+    for (const [key, loc] of Object.entries(SEED.locations) as Array<[keyof typeof SEED.locations, SeedLocation]>) {
+      locations[key] = await insertLocation(client, loc, "live");
     }
     const { rows: [admin] } = await client.query<{ id: string }>(
       "INSERT INTO staff_account (mobile_e164, display_name, role, created_by) VALUES ($1, $2, $3, 'seed') RETURNING id",
