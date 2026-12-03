@@ -23,7 +23,7 @@ const Kobo = z.union([z.string().regex(/^\d+$/), z.number().int().nonnegative()]
 
 const actor = (a: AdminClaims): Actor => ({ id: a.staffId, label: `${a.name} (${a.role})` });
 
-/** Console sign-in. OTP is requested through /auth/otp/request like everyone else. */
+/** Console sign-in: mobile OTP (requested through /auth/otp/request like everyone else), then an authenticator code. */
 @Controller("admin/auth")
 export class AdminAuthController {
   constructor(
@@ -36,7 +36,15 @@ export class AdminAuthController {
   async verify(@Body() body: unknown) {
     const b = validate(z.object({ mobile: Mobile, code: z.string() }), body);
     await this.otp.verify(b.mobile, b.code);
-    return this.auth.signIn(b.mobile);
+    return this.auth.afterOtp(b.mobile);
+  }
+
+  /** Second factor (NFR-SEC-03): the code from the administrator's authenticator app. */
+  @Post("mfa")
+  @HttpCode(HttpStatus.OK)
+  async mfa(@Body() body: unknown) {
+    const b = validate(z.object({ mfaToken: z.string().min(1), code: z.string().regex(/^\s*\d{6}\s*$/, "Enter the 6-digit code.") }), body);
+    return this.auth.completeMfa(b.mfaToken, b.code);
   }
 }
 

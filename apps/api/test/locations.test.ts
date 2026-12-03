@@ -12,6 +12,7 @@ import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { migrate, seed, SEED, type SeedResult } from "@availo/db";
 import { AppModule } from "../src/app.module.js";
+import { fromBase32, stepAt, totpAt } from "../src/admin/totp.js";
 import { loadConfig } from "../src/config.js";
 import { DevSmsSender } from "../src/sms/sms.js";
 import { PassService } from "../src/passes/pass.service.js";
@@ -41,7 +42,11 @@ async function adminToken(): Promise<string> {
   await http().post("/auth/otp/request").send({ mobile }).expect(202);
   const r = await http().post("/admin/auth/verify").send({ mobile, code: lastCode(mobile) });
   expect(r.status, JSON.stringify(r.body)).toBe(200);
-  return r.body.accessToken as string;
+  expect(r.body.status).toBe("mfa_enrolment_required");
+  const code = totpAt(fromBase32(r.body.secret as string), stepAt(clock.now()));
+  const m = await http().post("/admin/auth/mfa").send({ mfaToken: r.body.mfaToken, code });
+  expect(m.status, JSON.stringify(m.body)).toBe(200);
+  return m.body.accessToken as string;
 }
 
 beforeAll(async () => {
