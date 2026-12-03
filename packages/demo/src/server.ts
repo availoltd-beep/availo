@@ -483,6 +483,7 @@ export class DemoServer {
     }
     if (m === "PUT" && rest === "/hours") {
       const hours = ((b.hours ?? []) as Array<{ weekday: number; opens: string; closes: string }>);
+      if (hours.length === 0) throw new Fail(422, "NO_OPEN_DAYS", "Open at least one day. To stop bookings, pause the location instead.");
       for (const hr of hours) {
         if (!/^([01]\d|2[0-3]):[0-5]\d$|^24:00$/.test(hr.opens) || !/^([01]\d|2[0-3]):[0-5]\d$|^24:00$/.test(hr.closes)) throw new Fail(400, "VALIDATION_FAILED", "Use HH:MM, e.g. 07:00 or 24:00.");
         if (toMin(hr.closes) <= toMin(hr.opens)) throw new Fail(422, "INVALID_HOURS", `${DAY_NAMES[hr.weekday]} closes before it opens.`);

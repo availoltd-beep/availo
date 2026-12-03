@@ -242,6 +242,8 @@ export class LocationsService {
   }
 
   async setHours(actor: Actor, id: string, hours: Array<{ weekday: number; opens: string; closes: string }>): Promise<LocationView> {
+    // An empty list would read as "open at all times". To stop bookings, pause the location instead.
+    if (hours.length === 0) throw new ApiError(HttpStatus.UNPROCESSABLE_ENTITY, "NO_OPEN_DAYS", "Open at least one day. To stop bookings, pause the location instead.");
     const days = new Set(hours.map((h) => h.weekday));
     if (days.size !== hours.length) throw new ApiError(HttpStatus.UNPROCESSABLE_ENTITY, "DUPLICATE_DAY", "Give each day once.");
     for (const h of hours) {

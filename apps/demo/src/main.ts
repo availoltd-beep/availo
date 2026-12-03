@@ -43,7 +43,7 @@ function renderSms(db: Db) {
     const li = document.createElement("li");
     const to = document.createElement("div");
     to.className = "to";
-    to.textContent = `To ${m.to.replace(/^\+234(\d{3})(\d{3})(\d{4})$/, "0$1 $2 $3")} · ${new Date(m.at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+    to.textContent = `To ${m.to.replace(/^\+234(\d{3})(\d{3})(\d{4})$/, "0$1 $2 $3")} · ${new Date(m.at).toLocaleTimeString("en-GB", { timeZone: "Africa/Lagos", hour: "2-digit", minute: "2-digit" })} WAT`;
     li.append(to);
     const code = /code is (\d{6})/.exec(m.body)?.[1];
     if (code) {

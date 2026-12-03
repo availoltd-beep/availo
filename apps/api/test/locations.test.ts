@@ -153,6 +153,8 @@ describe("US-139 the console's Locations module", () => {
       { code: "g", label: "Ground", serves: "open", bays: 30, direction: "Left after the barrier." },
       { code: "GA", label: "Ground accessible", serves: "accessible", bays: 3, direction: "By the lobby doors." },
     ] }).expect(200);
+    // No open days would read as "always open": refused.
+    expect((await http().put(`/admin/locations/${loc.id}/hours`).set(auth).send({ hours: [] }).expect(422)).body.error.code).toBe("NO_OPEN_DAYS");
     await http().put(`/admin/locations/${loc.id}/hours`).set(auth)
       .send({ hours: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, opens: "00:00", closes: "24:00" })) }).expect(200);
     await http().post(`/admin/locations/${loc.id}/tariffs`).set(auth).send({ hourlyRateKobo: "80000", minHours: 1, maxHours: 24 }).expect(201);

@@ -33,7 +33,7 @@ export function Result() {
   const sub = (() => {
     if (v.onSite && pass) return `Entered earlier · booked until ${watTime(pass.end)}`;
     if (v.status === "VALID") return `Verified ${r.offline ? "offline" : "on this phone"} in ${r.ms < 100 ? "under 0.1" : (r.ms / 1000).toFixed(1)} s`;
-    if (!pass) return v.status === "WRONG_LOT" ? "This pass is for a different lot" : "No booking on this phone matches";
+    if (!pass) return v.status === "WRONG_LOT" ? "This pass is for a different location" : "No booking on this phone matches";
     if (v.status === "NOT_YET_DUE") return `Starts ${watTime(pass.start)} · entry opens a little before`;
     if (v.status === "EXPIRED") return `Time ended ${watTime(pass.end)}`;
     if (v.status === "STALE_CODE") return "This code is too old — it may be a screenshot";

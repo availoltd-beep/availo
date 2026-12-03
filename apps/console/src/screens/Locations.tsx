@@ -38,7 +38,7 @@ export function Locations() {
                 <td><a className="name" href={`/locations/${r.id}`} onClick={go(`/locations/${r.id}`)} style={{ textDecoration: "none" }}>{r.name}</a><div className="muted">{r.property}{r.area ? ` · ${r.area}` : ""}</div></td>
                 <td><span className={`av-type ${r.profile}`}>{TYPE_LABEL[r.profile] ?? r.profileLabel}</span></td>
                 <td><span className={`cx-status ${r.status}`}>{r.status[0]!.toUpperCase() + r.status.slice(1)}</span></td>
-                <td>{r.todayHours ?? <span className="muted">Closed</span>}</td>
+                <td>{r.hours.length === 0 ? <span className="muted">Not set</span> : r.todayHours ?? <span className="muted">Closed</span>}</td>
                 <td className="num">{r.pools.reduce((n, p) => n + p.capacity, 0)}</td>
                 <td className="num">{r.tariff ? `${naira(r.tariff.hourlyRateKobo)}/h` : <span className="muted">Not set</span>}</td>
                 <td className="num">{r.devices}</td>

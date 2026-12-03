@@ -96,7 +96,7 @@ function Overview({ l, goTo }: { l: LocationDetail; goTo: (t: Tab) => void }) {
         <div className="cx-grid3">
           {l.pools.map((p) => <div key={p.kind} className="cx-stat" style={{ boxShadow: "none" }}><b>{p.freeNow}<span style={{ fontSize: 14, color: "var(--muted)", fontWeight: 600 }}> / {p.capacity}</span></b><span>{POOL_LABEL[p.kind]} free</span></div>)}
         </div>
-        <div className="av-row"><span>Today</span><span>{l.todayHours ?? "Closed"}</span></div>
+        <div className="av-row"><span>Today</span><span>{l.hours.length === 0 ? "Hours not set" : l.todayHours ?? "Closed"}</span></div>
         <div className="av-row"><span>Rate</span><span>{l.tariff ? `${naira(l.tariff.hourlyRateKobo)} per hour, ${l.tariff.minHours}–${l.tariff.maxHours} h` : "Not set"}</span></div>
         <div className="av-row"><span>Who pays how</span><span>{l.walletUserTypes.length ? "Staff and students: wallet · Guests: checkout" : "Everyone: checkout"}</span></div>
         <div className="av-row"><span>Gate</span><span>{l.devices.filter((d) => d.state === "enrolled").length} enrolled · {l.attendants.filter((a) => a.active).length} attendants</span></div>
@@ -168,7 +168,9 @@ function Capacity({ l, onSaved }: { l: LocationDetail; onSaved: (m: string) => v
 }
 
 function HoursAndRate({ l, onSaved }: { l: LocationDetail; onSaved: (m: string) => void }) {
-  const init = Object.fromEntries(WEEKDAY.map((w) => { const h = l.hours.find((x) => x.weekday === w); return [w, { open: !!h, opens: h?.opens ?? "07:00", closes: h?.closes ?? "19:00" }]; }));
+  // A location with no hours yet starts at Monday–Saturday 07:00–19:00, ticked, for the administrator to adjust.
+  const fresh = l.hours.length === 0;
+  const init = Object.fromEntries(WEEKDAY.map((w) => { const h = l.hours.find((x) => x.weekday === w); return [w, { open: fresh ? w !== 0 : !!h, opens: h?.opens ?? "07:00", closes: h?.closes ?? "19:00" }]; }));
   const [hours, setHours] = useState<Record<number, { open: boolean; opens: string; closes: string }>>(init);
   const [hErr, setHErr] = useState<string>();
   const [rate, setRate] = useState({ naira: l.tariff ? String(Number(l.tariff.hourlyRateKobo) / 100) : "", fee: l.tariff ? String(Number(l.tariff.serviceFeeKobo) / 100) : "0", min: String(l.tariff?.minHours ?? 1), max: String(l.tariff?.maxHours ?? 12) });

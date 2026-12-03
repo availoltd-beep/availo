@@ -14,6 +14,7 @@ export function usePath(): string {
     const on = () => setPath(location.pathname);
     window.addEventListener("popstate", on);
     window.addEventListener("av:navigate", on);
+    on(); // a navigation made before this listener existed (a redirect during the first render) is not missed
     return () => { window.removeEventListener("popstate", on); window.removeEventListener("av:navigate", on); };
   }, []);
   return path;

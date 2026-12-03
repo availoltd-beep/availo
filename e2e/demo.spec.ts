@@ -99,6 +99,10 @@ test("the demo: choose a location, pay at checkout, scan offline with zone direc
   await d.getByRole("button", { name: /^Reserve · ₦/ }).click();
   await expect(d.getByRole("heading", { name: "Your pass" })).toBeVisible();
 
+  // A signed-in driver opening the app afresh lands on Home, not a blank screen (router regression).
+  await page.reload();
+  await expect(page.frameLocator("#driver").getByRole("link", { name: "Reserve here" })).toBeVisible();
+
   // Console: sign in and see the three locations (US-139).
   await c.getByLabel("Mobile number").fill("8030000090");
   await c.getByRole("button", { name: "Send code" }).click();
