@@ -156,7 +156,9 @@ async function setup() {
   sim = await startPaystackSimulator({ secretKey: SECRET, webhookUrl: `http://127.0.0.1:${PORT}/webhooks/paystack` });
   await startApi();
 
-  const lotId = (await one<{ id: string }>("SELECT id FROM lot")).id;
+  const lotId = (await one<{ id: string }>("SELECT id FROM lot WHERE slug = 'unilag'")).id;
+  // The runs fall on consecutive days, Sunday included; open the lot every day so opening hours (US-011) never decide a run.
+  await one("INSERT INTO opening_hours (lot_id, weekday, opens_min, closes_min) VALUES ($1, 0, 360, 1260) ON CONFLICT DO NOTHING", [lotId]);
   const env = { DATABASE_URL: DB_URL, NODE_ENV: "development", AVAILO_CLOCK_START: now().toISOString() };
   run("pnpm", ["-s", "gate:admin", "attendant", "add", lotId, "+2348119990001", "Demo Attendant"], env);
   const enrolment = /Enrolment code[^:]*: ([0-9A-Z-]+)/.exec(run("pnpm", ["-s", "gate:admin", "device", "add", lotId, "Demo gate phone"], env))![1]!;

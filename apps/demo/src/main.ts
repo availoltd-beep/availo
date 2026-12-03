@@ -7,7 +7,7 @@ function load(): Db {
   try {
     const raw = localStorage.getItem(KEY);
     const db = raw ? (JSON.parse(raw) as Db) : null;
-    if (db && db.v === 2) return db;
+    if (db && db.v === 3) return db;
   } catch { /* storage unavailable: start fresh */ }
   return freshDb();
 }
@@ -26,7 +26,7 @@ const server = new DemoServer(load(), {
 // What the apps inside the page reach through window.parent.
 (window as unknown as { __availoDemo: unknown }).__availoDemo = {
   handle: (req: Parameters<DemoServer["handle"]>[0]) => server.handle(req),
-  offline: (app: "driver" | "gate") => app === "gate" && gateOffline.value,
+  offline: (app: "driver" | "gate" | "console") => app === "gate" && gateOffline.value,
   subscribe: (fn: () => void) => { listeners.add(fn); },
   currentQr: () => server.currentQr(),
   providerPage: (ref: string) => server.providerPage(ref),
@@ -78,7 +78,7 @@ async function reset() {
     setTimeout(() => { window.confirmReset = false; $("reset").textContent = "Reset demo"; }, 4000);
     return;
   }
-  for (const id of ["driver", "gate"]) $<HTMLIFrameElement>(id).src = "about:blank";
+  for (const id of ["driver", "gate", "console"]) $<HTMLIFrameElement>(id).src = "about:blank";
   try {
     for (const k of Object.keys(localStorage)) if (k.startsWith("av.")) localStorage.removeItem(k);
     sessionStorage.clear();

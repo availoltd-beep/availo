@@ -1,7 +1,7 @@
-import { checkAvailability, convertHoldWithin, placeHold, reserve, type RejectReason, type ReservationStore } from "@availo/engine";
+import { checkAvailability, convertHoldWithin, minimumCapacity, peakOccupancy, placeHold, reserve, withinOpeningHours, type RejectReason, type ReservationStore } from "@availo/engine";
 import { pinHash, publicKeyFor, qrText, signPass, toBase64Url, fromBase64Url, type GatePassEntry } from "@availo/pass";
 import { normaliseNigerianMobile, normalisePlate } from "@availo/shared";
-import { createStore, type Db } from "./store.js";
+import { createStore, PROFILES, tariffOf, type Db, type DemoZone, type PoolKind } from "./store.js";
 
 /**
  * A stand-in for the Availo API that runs in the browser, for the clickable demo.
@@ -23,9 +23,13 @@ class Fail extends Error {
 const REJECTIONS: Record<RejectReason, [number, string]> = {
   USER_NOT_FOUND: [401, "Sign in again to continue."],
   USER_NOT_BOOKABLE: [403, "This account cannot make bookings right now. Contact the operations team."],
+  LOCATION_NOT_FOUND: [404, "That location does not exist. Choose another location."],
+  LOCATION_NOT_BOOKABLE: [409, "This location is not taking bookings right now. Choose another location."],
+  USER_TYPE_NOT_ACCEPTED: [403, "This location does not take bookings from your type of account."],
+  OUTSIDE_OPENING_HOURS: [422, "That time is outside this location's opening hours. Choose a time when it is open."],
   VEHICLE_NOT_REGISTERED: [422, "Choose one of the vehicles registered to your account."],
-  WALLET_PATH_NOT_AVAILABLE: [422, "Your bookings are paid at checkout, not from a wallet."],
-  CHECKOUT_PATH_NOT_AVAILABLE: [422, "Your bookings are paid from your wallet. Top up if your balance is short."],
+  WALLET_PATH_NOT_AVAILABLE: [422, "Bookings at this location are paid at checkout, not from a wallet."],
+  CHECKOUT_PATH_NOT_AVAILABLE: [422, "Bookings at this location are paid from your wallet. Top up if your balance is short."],
   CHECKOUT_IN_PROGRESS: [409, "You already have a checkout in progress. Finish paying for it or cancel it first."],
   VEHICLE_ALREADY_BOOKED: [409, "That vehicle is already booked for part of this time. Choose another time or vehicle."],
   NOT_ELIGIBLE: [403, "Accessible bays are reserved for accounts verified as eligible."],
@@ -44,6 +48,7 @@ const iso = (d: Date) => d.toISOString();
 export const DEMO = {
   enrolmentCode: "DEMO1-GATE1",
   attendant: { mobile: "+2348030000099", name: "Bola Gate" },
+  admin: { mobile: "+2348030000090", name: "Operations Admin" },
   drivers: [
     { name: "Adaeze Okafor", mobile: "+2348030000001", staffNo: "UNILAG-S-0001", plate: "LND123AB", credit: 500_000 },
     { name: "Tunde Bakare", mobile: "+2348030000002", staffNo: "UNILAG-S-0002", plate: "KJA456CD", credit: 300_000 },
@@ -52,24 +57,60 @@ export const DEMO = {
   guest: { name: "Chidi Nwosu", mobile: "+2348030000010", plate: "APP321GH" },
 };
 
-/** The same lot, tariff and people as the development seed (packages/db/src/seed.ts). */
+const DAYS = (list: number[], o: string, c: string) => list.map((weekday) => ({ weekday, opensMin: toMin(o), closesMin: toMin(c) }));
+const toMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+const hhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** The same three locations, tariffs and people as the development seed (packages/db/src/seed.ts). */
 export function freshDb(): Db {
+  const scian = uuid(), unilag = uuid(), hotel = uuid();
+  const at = "2000-01-01T00:00:00.000Z";
+  // Early entry is a per-location setting (15 minutes at the pilot). The demo admits up to 12 hours early, so a
+  // booking made now can be scanned now rather than at its start time.
+  const base = { address: null, building: null, entrancePhotoUrl: null, earlyEntryMinutes: 720, holdMinutes: 10, partnerShareBps: null, status: "live" as const };
   const db: Db = {
-    v: 2,
+    v: 3,
     keys: { privateKey: toBase64Url(crypto.getRandomValues(new Uint8Array(32))), keyId: 1 },
-    property: { id: uuid(), name: "University of Lagos" },
-    // Early entry is a per-lot setting (15 minutes at the pilot). The demo admits up to 12 hours early, so a
-    // booking made now can be scanned now rather than at its start time.
-    lot: { id: uuid(), name: "UNILAG Pilot Lot", earlyEntryMinutes: 720, holdMinutes: 10 },
-    pools: [{ id: uuid(), kind: "campus", capacity: 12 }, { id: uuid(), kind: "open", capacity: 6 }, { id: uuid(), kind: "accessible", capacity: 2 }],
-    tariff: { id: uuid(), rate: 50_000, fee: 0, minHours: 1, maxHours: 12 },
+    locations: [
+      { ...base, id: scian, slug: "scian", name: "SCIAN National Secretariat", property: "Spinal Cord Injuries Association of Nigeria", propertyKind: "private_property",
+        profile: "open_field", area: "Lagos", building: "National Secretariat grounds", gateDirections: "Enter by the main gate. The attendant will direct you to your zone.",
+        zones: [
+          { code: "A", label: "Zone A", serves: "accessible", bays: 2, direction: "Nearest the main building entrance, on the left." },
+          { code: "B", label: "Zone B", serves: "open", bays: 10, direction: "Straight ahead from the gate." },
+          { code: "C", label: "Zone C", serves: "open", bays: 8, direction: "Along the right-hand fence." },
+        ], hours: DAYS([1, 2, 3, 4, 5, 6], "07:00", "19:00") },
+      { ...base, id: unilag, slug: "unilag", name: "UNILAG Pilot Lot", property: "University of Lagos", propertyKind: "university", profile: "university", area: "Akoka, Yaba",
+        gateDirections: null, zones: [{ code: "P", label: "Pilot lot", serves: "open", bays: 20, direction: "All bays in the pilot lot." }], hours: DAYS([1, 2, 3, 4, 5, 6], "06:00", "21:00") },
+      { ...base, id: hotel, slug: "hotel", name: "Hotel partner car park", property: "Hotel partner (name to confirm)", propertyKind: "hotel", profile: "hotel", area: "Lagos",
+        gateDirections: "Use the public parking entrance, not the hotel guest entrance.",
+        zones: [
+          { code: "P1", label: "Level P1", serves: "open", bays: 15, direction: "Public bays, ramp down from the entrance." },
+          { code: "P1A", label: "Level P1 accessible", serves: "accessible", bays: 2, direction: "Beside the lift on P1." },
+        ], hours: DAYS([0, 1, 2, 3, 4, 5, 6], "00:00", "24:00") },
+    ],
+    pools: [
+      { id: uuid(), lotId: scian, kind: "open", capacity: 18 }, { id: uuid(), lotId: scian, kind: "accessible", capacity: 2 },
+      { id: uuid(), lotId: unilag, kind: "campus", capacity: 12 }, { id: uuid(), lotId: unilag, kind: "open", capacity: 6 }, { id: uuid(), lotId: unilag, kind: "accessible", capacity: 2 },
+      { id: uuid(), lotId: hotel, kind: "open", capacity: 15 }, { id: uuid(), lotId: hotel, kind: "accessible", capacity: 2 },
+    ],
+    tariffs: [
+      { id: uuid(), lotId: scian, rate: 50_000, fee: 0, minHours: 1, maxHours: 12, at },
+      { id: uuid(), lotId: unilag, rate: 50_000, fee: 0, minHours: 1, maxHours: 12, at },
+      { id: uuid(), lotId: hotel, rate: 70_000, fee: 0, minHours: 1, maxHours: 12, at },
+    ],
+    admins: [{ id: uuid(), ...DEMO.admin }],
+    audit: [],
     rules: {
       staff: { walletEnabled: true, requiresId: true, label: "Staff number" },
       student: { walletEnabled: true, requiresId: true, label: "Matriculation number" },
       guest: { walletEnabled: false, requiresId: false, label: "" },
     },
     users: [], vehicles: [], wallet: [], reservations: [], holds: [], payments: [], provider: {}, passes: [], sessions: [], gateEvents: [],
-    otps: {}, tokens: {}, attendants: [{ id: uuid(), ...DEMO.attendant }], devices: [{ id: uuid(), label: "Gate phone 1", code: DEMO.enrolmentCode, token: null }],
+    otps: {}, tokens: {},
+    // The demo gate starts enrolled-ready at SCIAN, the live pilot.
+    attendants: [{ id: uuid(), ...DEMO.attendant, lotId: scian }],
+    devices: [{ id: uuid(), label: "Gate phone 1", code: DEMO.enrolmentCode, token: null, lotId: scian, revoked: false, at }],
     sms: [], lastPassShown: null,
   };
   const now = iso(new Date());
@@ -118,7 +159,7 @@ export class DemoServer {
     const before = JSON.stringify(this.db);
     try {
       const body = await this.dispatch(m, p, b, q, req.headers);
-      const status = m === "POST" && /^\/(registrations|reservations|checkouts|top-ups)$/.test(p) ? 201 : p === "/auth/otp/request" ? 202 : 200;
+      const status = m === "POST" && (/^\/(registrations|reservations|checkouts|top-ups|admin\/locations)$/.test(p) || /^\/admin\/locations\/[^/]+\/(tariffs|devices|attendants)$/.test(p)) ? 201 : p === "/auth/otp/request" ? 202 : 200;
       return { status, body };
     } catch (e) {
       if (e instanceof Fail) return { status: e.status, body: { error: { code: e.code, message: e.message, ...e.detail } } };
@@ -136,15 +177,21 @@ export class DemoServer {
     if (m === "POST" && p === "/auth/otp/verify") return this.otpVerify(String(b.mobile ?? ""), String(b.code ?? ""));
     if (m === "POST" && p === "/auth/refresh") return this.refresh(String(b.refreshToken ?? ""));
     if (m === "POST" && p === "/registrations") return this.register(b);
+    // ——— Locations: public, before sign-in (US-137) ———
+    if (m === "GET" && p === "/locations") return this.locationList(false);
+    if (m === "GET" && (x = /^\/locations\/([^/]+)$/.exec(p))) { const l = this.locationView(x[1]!); if (l.status === "draft") return notFound(); return l; }
+    // ——— Console (US-139) ———
+    if (m === "POST" && p === "/admin/auth/verify") return this.adminSignIn(String(b.mobile ?? ""), String(b.code ?? ""));
+    if (p.startsWith("/admin/")) return this.admin(m, p, b, h);
     // ——— Gate ———
     if (m === "POST" && p === "/gate/devices/enrol") return this.enrol(String(b.enrolmentCode ?? ""));
     if (m === "POST" && p === "/gate/auth/verify") return this.attendantSignIn(String(b.mobile ?? ""), String(b.code ?? ""), h["x-gate-device"]);
-    if (m === "GET" && p === "/gate/cache") { this.attendant(h); return this.gateCache(); }
+    if (m === "GET" && p === "/gate/cache") return this.gateCache(this.attendant(h));
     if (m === "POST" && p === "/gate/events") { this.attendant(h); return this.gateEvents((b.events ?? []) as GateEventIn[]); }
     // ——— Driver ———
     const user = this.driver(h);
     if (m === "GET" && p === "/me") return this.me(user);
-    if (m === "GET" && p === "/lots") return this.lots();
+    if (m === "GET" && p === "/lots") return this.locationList(false);
     if (m === "GET" && (x = /^\/lots\/([^/]+)\/availability$/.exec(p))) return this.availability(user, x[1]!, q);
     if (m === "GET" && p === "/reservations") return this.myReservations(user);
     if (m === "POST" && p === "/reservations") return this.reserve(user, b, h["idempotency-key"]);
@@ -267,18 +314,212 @@ export class DemoServer {
       id: u.id, name: u.name, userType: u.userType, verificationState: u.state,
       vehicles: this.db.vehicles.filter((v) => v.userId === u.id).map((v) => ({ id: v.id, plate: v.plate })),
       walletBalanceKobo: wallet ? String(this.balance(u.id)) : null,
-      paymentPath: wallet ? "wallet" : "checkout",
+      hasWallet: wallet,
     };
   }
 
   private balance(userId: string) { return this.db.wallet.filter((w) => w.userId === userId).reduce((n, w) => n + w.amount, 0); }
 
-  private lots() {
-    const l = this.db.lot;
-    return [{
-      id: l.id, name: l.name, property: this.db.property.name, building: null, gateDirections: null, entrancePhotoUrl: null,
-      earlyEntryMinutes: l.earlyEntryMinutes, pools: [...this.db.pools].sort((a, c) => a.kind.localeCompare(c.kind)).map((p) => ({ kind: p.kind, capacity: p.capacity })),
-    }];
+  // ——— Locations (US-137, US-138, US-011) — the same shapes as apps/api's LocationsService ———
+
+  private loc(id: string) {
+    const l = this.db.locations.find((x) => x.id === id);
+    if (!l) throw new Fail(404, "LOCATION_NOT_FOUND", "That location does not exist.");
+    return l;
+  }
+
+  private claims(poolIds: string[], from: number, to: number) {
+    const now = Date.now();
+    const hit = (s: string, e: string) => Date.parse(s) < to && Date.parse(e) > from;
+    return [
+      ...this.db.reservations.filter((r) => poolIds.includes(r.poolId) && r.status === "confirmed" && hit(r.start, r.end)),
+      ...this.db.holds.filter((h) => poolIds.includes(h.poolId) && !h.releasedAt && Date.parse(h.expiresAt) > now && hit(h.start, h.end)),
+    ].map((c) => ({ poolId: c.poolId, window: { start: new Date(c.start), end: new Date(c.end) } }));
+  }
+
+  private locationView(id: string) {
+    const l = this.loc(id);
+    const pr = PROFILES[l.profile]!;
+    const now = Date.now();
+    const order: PoolKind[] = ["campus", "open", "accessible"];
+    const pools = this.db.pools.filter((p) => p.lotId === id).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
+    const claims = this.claims(pools.map((p) => p.id), now, now + 3_600_000);
+    const t = tariffOf(this.db, id);
+    const weekday = new Date(now + 3_600_000).getUTCDay();
+    const today = l.hours.find((h) => h.weekday === weekday);
+    return {
+      id: l.id, slug: l.slug, name: l.name, property: l.property, propertyKind: l.propertyKind, profile: l.profile, profileLabel: pr.label, status: l.status,
+      area: l.area, address: l.address, building: l.building, gateDirections: l.gateDirections, entrancePhotoUrl: l.entrancePhotoUrl, gps: null,
+      earlyEntryMinutes: l.earlyEntryMinutes, holdMinutes: l.holdMinutes, partnerShareBps: l.partnerShareBps,
+      acceptedUserTypes: pr.accepted, walletUserTypes: pr.wallet, allowedPools: pr.allowed,
+      hours: [...l.hours].sort((a, b) => a.weekday - b.weekday).map((h) => ({ weekday: h.weekday, day: DAY_NAMES[h.weekday]!, opens: hhmm(h.opensMin), closes: hhmm(h.closesMin) })),
+      todayHours: l.hours.length === 0 ? "Open 24 hours" : today ? (today.opensMin === 0 && today.closesMin === 1440 ? "Open 24 hours" : `${hhmm(today.opensMin)}–${hhmm(today.closesMin)}`) : null,
+      openNow: l.status === "live" && withinOpeningHours({ hours: l.hours, utcOffsetMinutes: 60 }, { start: new Date(now), end: new Date(now + 60_000) }),
+      zones: l.zones,
+      pools: pools.map((p) => ({ kind: p.kind, capacity: p.capacity, freeNow: Math.max(0, p.capacity - peakOccupancy(claims.filter((c) => c.poolId === p.id), { start: new Date(now), end: new Date(now + 3_600_000) })) })),
+      tariff: t ? { id: t.id, hourlyRateKobo: String(t.rate), serviceFeeKobo: String(t.fee), minHours: t.minHours, maxHours: t.maxHours } : null,
+    };
+  }
+
+  private locationList(includeDrafts: boolean) {
+    return this.db.locations.filter((l) => includeDrafts || l.status !== "draft")
+      .sort((a, b) => Number(a.status === "paused") - Number(b.status === "paused") || a.name.localeCompare(b.name))
+      .map((l) => this.locationView(l.id));
+  }
+
+  // ——— Console (US-139) ———
+
+  private adminSignIn(raw: string, code: string) {
+    const mobile = this.mobile(raw);
+    this.checkOtp(mobile, code);
+    const a = this.db.admins.find((x) => x.mobile === mobile);
+    if (!a) throw new Fail(403, "NOT_AN_ADMIN", "This number is not an Availo administrator.");
+    const accessToken = `c.${hex(16)}`;
+    this.db.tokens[accessToken] = { userId: a.id, kind: "admin", expiresAt: iso(new Date(Date.now() + 8 * 3_600_000)) };
+    return { accessToken, expiresIn: 28_800, admin: { id: a.id, name: a.name, role: "platform_admin" } };
+  }
+
+  private audit(lotId: string, actor: string, action: string, before: unknown, after: unknown) {
+    this.db.audit.push({ lotId, at: iso(new Date()), actor, action, before, after });
+  }
+
+  private readiness(id: string): string[] {
+    const v = this.locationView(id);
+    const missing: string[] = [];
+    if (!v.pools.some((p) => p.kind !== "accessible" && p.capacity > 0)) missing.push("Set the number of bays in at least one general pool.");
+    if (!v.tariff) missing.push("Set an hourly rate.");
+    if (v.hours.length === 0) missing.push("Set opening hours.");
+    if (v.zones.length === 0) missing.push("Add at least one zone so attendants can direct drivers.");
+    if (!this.db.devices.some((d) => d.lotId === id && !d.revoked)) missing.push("Enrol at least one gate device.");
+    return missing;
+  }
+
+  private admin(m: string, p: string, b: Record<string, unknown>, h: Record<string, string>): unknown {
+    const t = this.db.tokens[(h.authorization ?? "").replace(/^Bearer /, "")];
+    const a = t?.kind === "admin" && Date.parse(t.expiresAt) > Date.now() ? this.db.admins.find((x) => x.id === t.userId) : undefined;
+    if (!a) throw new Fail(401, "UNAUTHENTICATED", "Sign in to the console again.");
+    const actor = `${a.name} (platform_admin)`;
+    let x: RegExpExecArray | null;
+    if (m === "GET" && p === "/admin/me") return { id: a.id, name: a.name, role: "platform_admin" };
+    if (m === "GET" && p === "/admin/profiles") return Object.entries(PROFILES).map(([code, pr]) => ({ code, label: pr.label, allowedPools: pr.allowed, acceptedUserTypes: pr.accepted, walletUserTypes: pr.wallet }));
+    if (m === "GET" && p === "/admin/locations") {
+      const todayWat = (d: number) => new Date(d + 3_600_000).toISOString().slice(0, 10);
+      return this.locationList(true).map((l) => ({
+        ...l,
+        devices: this.db.devices.filter((d) => d.lotId === l.id && !d.revoked).length,
+        attendants: this.db.attendants.filter((s) => s.lotId === l.id).length,
+        bookingsToday: this.db.reservations.filter((r) => r.lotId === l.id && r.status === "confirmed" && todayWat(Date.parse(r.start)) === todayWat(Date.now())).length,
+      }));
+    }
+    if (m === "POST" && p === "/admin/locations") {
+      const name = String(b.name ?? "").trim(), slug = String(b.slug ?? "").trim().toLowerCase(), profile = String(b.profile ?? "");
+      const fields: Array<{ path: string; message: string }> = [];
+      if (!String(b.propertyName ?? "").trim()) fields.push({ path: "propertyName", message: "Enter who owns or hosts the site." });
+      if (!name) fields.push({ path: "name", message: "Enter the name drivers will see." });
+      if (!/^[a-z0-9][a-z0-9-]{1,40}$/.test(slug)) fields.push({ path: "slug", message: "Use lower-case letters, digits and hyphens." });
+      if (fields.length) throw new Fail(400, "VALIDATION_FAILED", "Some fields need correcting.", { fields });
+      const pr = PROFILES[profile];
+      if (!pr) throw new Fail(422, "UNKNOWN_PROFILE", "Choose one of the location types offered.");
+      if (this.db.locations.some((l) => l.slug === slug)) throw new Fail(409, "SLUG_TAKEN", "Another location already uses that short name.");
+      const id = uuid();
+      const opt = (k: string) => { const v = String(b[k] ?? "").trim(); return v === "" ? null : v; };
+      this.db.locations.push({ id, slug, name, property: String(b.propertyName).trim(), propertyKind: String(b.propertyKind ?? "private_property"), profile, status: "draft",
+        area: opt("area"), address: opt("address"), building: opt("building"), gateDirections: opt("gateDirections"), entrancePhotoUrl: null,
+        earlyEntryMinutes: 720, holdMinutes: 10, partnerShareBps: null, zones: [], hours: [] });
+      for (const kind of pr.allowed) this.db.pools.push({ id: uuid(), lotId: id, kind, capacity: 0 });
+      this.audit(id, actor, "location.create", null, { name, slug, profile });
+      return this.locationView(id);
+    }
+    if (!(x = /^\/admin\/locations\/([^/]+)(\/.*)?$/.exec(p))) {
+      if (m === "POST" && (x = /^\/admin\/devices\/([^/]+)\/revoke$/.exec(p))) {
+        const d = this.db.devices.find((y) => y.id === x![1]);
+        if (!d) return notFound();
+        d.revoked = true;
+        this.audit(d.lotId, actor, "device.revoke", null, { reason: String(b.reason ?? "") });
+        return { revoked: true };
+      }
+      return notFound();
+    }
+    const id = x[1]!, rest = x[2] ?? "";
+    const l = this.loc(id);
+    if (m === "GET" && rest === "") {
+      return {
+        ...this.locationView(id), readiness: this.readiness(id),
+        devices: this.db.devices.filter((d) => d.lotId === id).map((d) => ({ id: d.id, label: d.label, state: d.revoked ? "revoked" : d.token ? "enrolled" : "awaiting enrolment", createdAt: d.at })),
+        attendants: this.db.attendants.filter((s) => s.lotId === id).map((s) => ({ id: s.id, name: s.name, mobile: s.mobile, active: true })),
+        audit: [...this.db.audit].filter((e) => e.lotId === id).reverse(),
+      };
+    }
+    if (m === "PATCH" && rest === "") {
+      const before: Record<string, unknown> = {}, after: Record<string, unknown> = {};
+      for (const k of ["name", "area", "address", "building", "gateDirections", "entrancePhotoUrl", "earlyEntryMinutes", "holdMinutes", "partnerShareBps"] as const) {
+        if (!(k in b)) continue;
+        const v = typeof b[k] === "string" && (b[k] as string).trim() === "" && k !== "name" ? null : b[k];
+        before[k] = l[k]; after[k] = v;
+        (l as Record<string, unknown>)[k] = v;
+      }
+      this.audit(id, actor, "location.update", before, after);
+      return this.locationView(id);
+    }
+    if (m === "PUT" && (x = /^\/pools\/(campus|open|accessible)$/.exec(rest))) {
+      const kind = x[1] as PoolKind, capacity = Number(b.capacity);
+      if (!PROFILES[l.profile]!.allowed.includes(kind)) throw new Fail(422, "POOL_NOT_ALLOWED", "This type of location does not have that kind of bay.");
+      if (!Number.isInteger(capacity) || capacity < 0) throw new Fail(400, "VALIDATION_FAILED", "Enter a whole number of bays.");
+      let pool = this.db.pools.find((q) => q.lotId === id && q.kind === kind);
+      if (!pool) { pool = { id: uuid(), lotId: id, kind, capacity: 0 }; this.db.pools.push(pool); }
+      const floor = minimumCapacity(this.claims([pool.id], Date.now(), Date.parse("9999-01-01T00:00:00Z")), new Date());
+      if (capacity < floor) throw new Fail(409, "CAPACITY_BELOW_COMMITTED", `${floor} ${floor === 1 ? "booking is" : "bookings are"} already committed at once in this pool. Set at least ${floor} bays, or wait until they end.`, { minimum: floor });
+      this.audit(id, actor, "pool.capacity", { kind, capacity: pool.capacity }, { kind, capacity });
+      pool.capacity = capacity;
+      return this.locationView(id);
+    }
+    if (m === "PUT" && rest === "/zones") {
+      const zones = ((b.zones ?? []) as DemoZone[]).map((z) => ({ code: String(z.code).trim().toUpperCase(), label: String(z.label).trim(), serves: z.serves, bays: Number(z.bays), direction: z.direction ? String(z.direction) : null }));
+      if (zones.some((z) => !z.code || !z.label)) throw new Fail(400, "VALIDATION_FAILED", "Some fields need correcting.", { fields: [{ path: "zones", message: "Each zone needs a code and a name." }] });
+      if (new Set(zones.map((z) => z.code)).size !== zones.length) throw new Fail(422, "DUPLICATE_ZONE", "Each zone needs its own code.");
+      this.audit(id, actor, "zones.set", l.zones, zones);
+      l.zones = zones;
+      return this.locationView(id);
+    }
+    if (m === "PUT" && rest === "/hours") {
+      const hours = ((b.hours ?? []) as Array<{ weekday: number; opens: string; closes: string }>);
+      for (const hr of hours) {
+        if (!/^([01]\d|2[0-3]):[0-5]\d$|^24:00$/.test(hr.opens) || !/^([01]\d|2[0-3]):[0-5]\d$|^24:00$/.test(hr.closes)) throw new Fail(400, "VALIDATION_FAILED", "Use HH:MM, e.g. 07:00 or 24:00.");
+        if (toMin(hr.closes) <= toMin(hr.opens)) throw new Fail(422, "INVALID_HOURS", `${DAY_NAMES[hr.weekday]} closes before it opens.`);
+      }
+      this.audit(id, actor, "hours.set", l.hours, hours);
+      l.hours = hours.map((hr) => ({ weekday: hr.weekday, opensMin: toMin(hr.opens), closesMin: toMin(hr.closes) }));
+      return this.locationView(id);
+    }
+    if (m === "POST" && rest === "/tariffs") {
+      const t = { id: uuid(), lotId: id, rate: Number(b.hourlyRateKobo), fee: Number(b.serviceFeeKobo ?? 0), minHours: Number(b.minHours), maxHours: Number(b.maxHours), at: iso(new Date()) };
+      if (!(t.rate >= 0) || !(t.minHours >= 1) || t.maxHours < t.minHours) throw new Fail(400, "VALIDATION_FAILED", "Check the rate and the shortest and longest booking.");
+      this.db.tariffs.push(t);
+      this.audit(id, actor, "tariff.create", null, { hourlyRateKobo: String(t.rate), serviceFeeKobo: String(t.fee), minHours: t.minHours, maxHours: t.maxHours });
+      return this.locationView(id);
+    }
+    if (m === "POST" && rest === "/status") {
+      const status = String(b.status) as "live" | "paused";
+      if (status === "live") { const missing = this.readiness(id); if (missing.length) throw new Fail(409, "NOT_READY", "This location is not ready to go live.", { missing }); }
+      if (l.status !== status) { this.audit(id, actor, `location.${status === "live" ? (l.status === "paused" ? "resume" : "go_live") : "pause"}`, { status: l.status }, { status }); l.status = status; }
+      return this.locationView(id);
+    }
+    if (m === "POST" && rest === "/devices") {
+      const code = `${hex(3).slice(0, 5)}-${hex(3).slice(0, 5)}`;
+      const d = { id: uuid(), label: String(b.label ?? "Gate phone").trim(), code, token: null, lotId: id, revoked: false, at: iso(new Date()) };
+      this.db.devices.push(d);
+      this.audit(id, actor, "device.create", null, { label: d.label });
+      return { deviceId: d.id, enrolmentCode: code };
+    }
+    if (m === "POST" && rest === "/attendants") {
+      const mobile = this.mobile(String(b.mobile ?? ""));
+      if (this.db.attendants.some((s) => s.mobile === mobile) || this.db.admins.some((s) => s.mobile === mobile)) throw new Fail(409, "ALREADY_STAFF", "That number already belongs to a staff account.");
+      const s2 = { id: uuid(), mobile, name: String(b.name ?? "").trim() || "Attendant", lotId: id };
+      this.db.attendants.push(s2);
+      this.audit(id, actor, "attendant.create", null, { name: s2.name });
+      return { id: s2.id };
+    }
+    return notFound();
   }
 
   // ——— Availability and booking (US-022, US-023) ———
@@ -348,7 +589,7 @@ export class DemoServer {
         return ap ? Date.parse(c.start) - Date.parse(a.start) : Date.parse(a.start) - Date.parse(c.start);
       })
       .map((r) => ({
-        id: r.id, reference: r.reference, lot: { id: r.lotId, name: this.db.lot.name }, pool: this.pool(r.poolId).kind, status: r.status, plate: this.plate(r.vehicleId),
+        id: r.id, reference: r.reference, lot: { id: r.lotId, name: this.loc(r.lotId).name }, pool: this.pool(r.poolId).kind, status: r.status, plate: this.plate(r.vehicleId),
         window: { start: r.start, end: r.end }, hours: r.hours, amountKobo: String(r.amount),
         passId: this.db.passes.find((p) => p.reservationId === r.id)?.id ?? null,
         session: this.db.sessions.find((s) => s.reservationId === r.id)?.state ?? null, upcoming: Date.parse(r.end) > now,
@@ -378,7 +619,7 @@ export class DemoServer {
     const u = this.db.users.find((x) => x.id === r.userId)!;
     const fmt = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Lagos", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
     const end = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Lagos", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(r.end));
-    this.sms(u.mobile, `Availo ${r.reference}: ${this.db.lot.name}, ${fmt.format(new Date(r.start))}–${end} WAT, ${this.plate(r.vehicleId)}. Gate PIN ${pin}. Pass: availo.app/passes/${r.reference}`);
+    this.sms(u.mobile, `Availo ${r.reference}: ${this.loc(r.lotId).name}, ${fmt.format(new Date(r.start))}–${end} WAT, ${this.plate(r.vehicleId)}. Gate PIN ${pin}. Pass: availo.app/passes/${r.reference}`);
   }
 
   private pass(u: Db["users"][number], reservationId: string) {
@@ -388,8 +629,9 @@ export class DemoServer {
     const p = this.db.passes.find((x) => x.reservationId === r.id)!;
     this.db.lastPassShown = p.id;
     return {
-      passId: p.id, reference: r.reference, lot: { id: r.lotId, name: this.db.lot.name }, window: { start: r.start, end: r.end },
-      earlyEntryMinutes: this.db.lot.earlyEntryMinutes, plate: this.plate(r.vehicleId), driverName: u.name,
+      passId: p.id, reference: r.reference, lot: { id: r.lotId, name: this.loc(r.lotId).name }, window: { start: r.start, end: r.end },
+      earlyEntryMinutes: this.loc(r.lotId).earlyEntryMinutes, plate: this.plate(r.vehicleId), driverName: u.name,
+      location: { name: this.loc(r.lotId).name, area: this.loc(r.lotId).area, gateDirections: this.loc(r.lotId).gateDirections, zones: this.loc(r.lotId).zones.filter((z) => (z.serves === "accessible") === (this.pool(r.poolId).kind === "accessible")) },
       accessible: this.pool(r.poolId).kind === "accessible", pool: this.pool(r.poolId).kind, pin: p.pin,
       qr: { signedPart: p.signedPart, totpSecret: p.totpSecret, stepSeconds: 30 }, status: r.status,
     };
@@ -423,7 +665,7 @@ export class DemoServer {
     const held = await placeHold(this.store, {
       reference: `AV-${hex(4)}`, userId: u.id, vehicleId: String(b.vehicleId), lotId: String(b.lotId), start, hours,
       ...(typeof b.accessible === "boolean" ? { accessible: b.accessible } : {}), ...(key ? { idempotencyKey: key } : {}),
-      now: new Date(), holdMinutes: this.db.lot.holdMinutes,
+      now: new Date(), holdMinutes: this.loc(String(b.lotId))?.holdMinutes ?? 10,
     });
     if (!held.ok) throw reject(held.reason, held.holdId ? { holdId: held.holdId } : {});
     this.payment(u.id, "checkout", Number(held.amountKobo), held.holdId, null, this.appUrl("/checkout/return", { hold: held.holdId }));
@@ -540,7 +782,7 @@ export class DemoServer {
         return {
           kind: p.purpose, id: p.id, paymentId: p.id, reference: p.reference, amountKobo: String(p.amount), at: p.paidAt ?? p.at,
           status: p.status === "succeeded" ? p.fulfilment : p.status, note: p.note, channel: p.channel,
-          booking: r ? { id: r.id, reference: r.reference, lot: this.db.lot.name, window: { start: r.start, end: r.end } } : null,
+          booking: r ? { id: r.id, reference: r.reference, lot: this.loc(r.lotId).name, window: { start: r.start, end: r.end } } : null,
           receipt: false,
         };
       }),
@@ -561,44 +803,49 @@ export class DemoServer {
     const d = this.db.devices.find((x) => x.code === code.trim().toUpperCase() && !x.token);
     if (!d) throw new Fail(400, "INVALID_ENROLMENT", "That enrolment code is wrong or has already been used.");
     d.token = `d.${hex(16)}`;
-    return { deviceId: d.id, deviceToken: d.token, lotId: this.db.lot.id };
+    return { deviceId: d.id, deviceToken: d.token, lotId: d.lotId };
   }
 
   private attendantSignIn(raw: string, code: string, deviceToken?: string) {
-    const d = this.db.devices.find((x) => x.token && x.token === deviceToken);
+    const d = this.db.devices.find((x) => x.token && x.token === deviceToken && !x.revoked);
     if (!d) throw new Fail(401, "DEVICE_NOT_ENROLLED", "Enrol this phone as a gate device first.");
     const mobile = this.mobile(raw);
     const a = this.db.attendants.find((x) => x.mobile === mobile);
     this.checkOtp(mobile, code);
-    if (!a) throw new Fail(403, "NOT_AN_ATTENDANT", "This number isn't an attendant for this site.");
+    if (!a || a.lotId !== d.lotId) throw new Fail(403, "NOT_AN_ATTENDANT_HERE", "This number is not an attendant for this device's location.");
     const accessToken = `t.${hex(16)}`;
     this.db.tokens[accessToken] = { userId: a.id, kind: "attendant", deviceId: d.id, expiresAt: iso(new Date(Date.now() + 12 * 3_600_000)) };
-    return { accessToken, expiresIn: 43_200, attendant: { id: a.id, name: a.name }, lotId: this.db.lot.id };
+    return { accessToken, expiresIn: 43_200, attendant: { id: a.id, name: a.name }, lotId: d.lotId };
   }
 
   private attendant(h: Record<string, string>) {
     const t = this.db.tokens[(h.authorization ?? "").replace(/^Bearer /, "")];
     const d = this.db.devices.find((x) => x.token && x.token === h["x-gate-device"]);
     if (!t || t.kind !== "attendant" || !d || t.deviceId !== d.id) throw new Fail(401, "UNAUTHENTICATED", "Sign in again to sync.");
+    if (d.revoked) throw new Fail(403, "DEVICE_REVOKED", "This device is no longer authorised. Its gate data has been removed.", { purge: true });
+    return d.lotId;
   }
 
-  private gateCache() {
+  private gateCache(lotId: string) {
     const now = Date.now(), until = now + 24 * 3_600_000;
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const pub = toBase64Url(publicKeyFor(fromBase64Url(this.db.keys.privateKey)!));
     const passes: GatePassEntry[] = [];
     for (const p of this.db.passes) {
       const r = this.db.reservations.find((x) => x.id === p.reservationId)!;
+      if (r.lotId !== lotId) continue;
       const s = this.db.sessions.find((x) => x.reservationId === r.id);
       if (!((Date.parse(r.end) > now && Date.parse(r.start) < until) || s?.state === "active")) continue;
       passes.push({
         passId: p.id, lotId: r.lotId, reference: r.reference, driverName: this.db.users.find((u) => u.id === r.userId)!.name, plate: this.plate(r.vehicleId),
-        start: r.start, end: r.end, earlyEntryMinutes: this.db.lot.earlyEntryMinutes, accessible: this.pool(r.poolId).kind === "accessible",
+        start: r.start, end: r.end, earlyEntryMinutes: this.loc(lotId).earlyEntryMinutes, accessible: this.pool(r.poolId).kind === "accessible",
         status: r.status === "confirmed" ? "active" : "cancelled", totpSecret: p.totpSecret, pinHash: pinHash(salt, r.lotId, p.pin),
         onSite: s?.state === "active", exited: s?.state === "ended",
       });
     }
-    return { lotId: this.db.lot.id, lotName: this.db.lot.name, pinSalt: toBase64Url(salt), generatedAt: iso(new Date(now)), validUntil: iso(new Date(until)), publicKeys: [{ keyId: this.db.keys.keyId, publicKey: pub }], passes };
+    const v = this.locationView(lotId);
+    const location = { id: v.id, name: v.name, profile: v.profile, profileLabel: v.profileLabel, status: v.status, area: v.area, todayHours: v.todayHours, zones: v.zones };
+    return { lotId, lotName: v.name, location, pinSalt: toBase64Url(salt), generatedAt: iso(new Date(now)), validUntil: iso(new Date(until)), publicKeys: [{ keyId: this.db.keys.keyId, publicKey: pub }], passes };
   }
 
   private gateEvents(events: GateEventIn[]) {

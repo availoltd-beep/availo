@@ -1,8 +1,8 @@
 # Availo
 
 MVP1 of the Parking Exchange. Requirements live in the project's High-Level Requirements; cite their
-identifiers (US-, NFR-, DE-, OD-) in commits, PRs and tests. The seed is still the university profile
-(one UNILAG lot); the SCIAN open-field profile arrives with location profiles in sprint 3.
+identifiers (US-, NFR-, DE-, OD-) in commits, PRs and tests. The seed has three locations, each on its own
+profile: SCIAN (open-field), UNILAG (university) and a hotel partner. Administrators add more in the console.
 
 ## Layout
 
@@ -11,9 +11,10 @@ identifiers (US-, NFR-, DE-, OD-) in commits, PRs and tests. The seed is still t
 - `packages/shared` — rules shared by server and clients: mobile and plate normalisation.
 - `packages/pass` — the pass: signed QR, rotating code, offline verification. Runs in the browser and on the server.
 - `packages/gate-client` — the attendant device's offline core: encrypted cache, durable outbound queue, sync.
-- `packages/ui` — the prototype's "Road marking" design as React components; fonts bundled for offline use.
+- `packages/ui` — the "Midnight blue" design as React components, shared by all three apps; fonts bundled for offline use.
 - `packages/paystack-sim` — a local stand-in for Paystack's API, hosted checkout page and signed webhooks, for development and tests. Not Paystack.
-- `apps/web` — the driver PWA: sign up or in, reserve, the pass (works offline).
+- `apps/web` — the driver PWA: choose a location, sign up or in, reserve, the pass (works offline).
+- `apps/console` — the operations console: administrator sign-in and the Locations module (add a location, bays, zones, hours, rate, gate devices, go live, audit).
 - `apps/gate` — the attendant PWA: enrol, scan, PIN, plate search, entry and exit, offline queue and sync.
 - `e2e` — the browser test that runs the gate with the network genuinely off.
 - `apps/api` — NestJS API: OTP sign-in, registration, availability, reservation, passes, gate, and payments: checkout behind a hold, wallet top-up, webhooks, refunds, receipts.
@@ -44,7 +45,8 @@ pnpm --filter @availo/api dev
 
 In development the SMS provider is a stub that prints each message, including OTP codes, to the console. It refuses to start in production.
 
-The seed has three staff drivers with allocated credit and one guest (`0803 000 0010`) who pays at checkout.
+The seed has three staff drivers with allocated credit, one guest (`0803 000 0010`) who pays at checkout, and an
+administrator (`0803 000 0090`) for the console: `pnpm --filter @availo/console dev` (port 5175).
 
 ## Payments
 

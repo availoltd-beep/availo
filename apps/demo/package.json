@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vite build && pnpm --filter @availo/web exec vite build --mode demo --outDir ../demo/dist/driver --emptyOutDir && pnpm --filter @availo/gate exec vite build --mode demo --outDir ../demo/dist/gate --emptyOutDir",
+    "build": "vite build && pnpm --filter @availo/web exec vite build --mode demo --outDir ../demo/dist/driver --emptyOutDir && pnpm --filter @availo/gate exec vite build --mode demo --outDir ../demo/dist/gate --emptyOutDir && pnpm --filter @availo/console exec vite build --mode demo --outDir ../demo/dist/console --emptyOutDir",
     "preview": "vite preview --port 4180 --strictPort"
   },
   "dependencies": {

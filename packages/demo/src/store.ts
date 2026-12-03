@@ -1,16 +1,32 @@
-import type { HoldSnapshot, PoolSnapshot, ReservationStore, ReservationTx, TimeWindow, UserSnapshot } from "@availo/engine";
+import type { HoldSnapshot, PoolSnapshot, ReservationStore, ReservationTx, SiteSnapshot, TimeWindow, UserSnapshot, UserType } from "@availo/engine";
 
 /**
  * The demo's data, held in the browser. Money is integer kobo as numbers (well
  * inside 2^53); times are ISO strings so the whole thing serialises as JSON.
  */
+export type PoolKind = "campus" | "open" | "accessible";
+export interface DemoZone { code: string; label: string; serves: PoolKind; bays: number; direction: string | null }
+
+/** Location profiles as in migration 0007 (US-137). */
+export const PROFILES: Record<string, { label: string; allowed: PoolKind[]; accepted: UserType[]; wallet: UserType[] }> = {
+  open_field: { label: "Open-field private property", allowed: ["open", "accessible"], accepted: ["staff", "student", "guest"], wallet: [] },
+  university: { label: "University", allowed: ["campus", "open", "accessible"], accepted: ["staff", "student", "guest"], wallet: ["staff", "student"] },
+  hotel: { label: "Hotel partner", allowed: ["open", "accessible"], accepted: ["staff", "student", "guest"], wallet: [] },
+};
+
 export interface Db {
-  v: 2;
+  v: 3;
   keys: { privateKey: string; keyId: number };
-  property: { id: string; name: string };
-  lot: { id: string; name: string; earlyEntryMinutes: number; holdMinutes: number };
-  pools: Array<{ id: string; kind: "campus" | "open" | "accessible"; capacity: number }>;
-  tariff: { id: string; rate: number; fee: number; minHours: number; maxHours: number };
+  locations: Array<{
+    id: string; slug: string; name: string; property: string; propertyKind: string; profile: string; status: "draft" | "live" | "paused";
+    area: string | null; address: string | null; building: string | null; gateDirections: string | null; entrancePhotoUrl: string | null;
+    earlyEntryMinutes: number; holdMinutes: number; partnerShareBps: number | null;
+    zones: DemoZone[]; hours: Array<{ weekday: number; opensMin: number; closesMin: number }>;
+  }>;
+  pools: Array<{ id: string; lotId: string; kind: PoolKind; capacity: number }>;
+  tariffs: Array<{ id: string; lotId: string; rate: number; fee: number; minHours: number; maxHours: number; at: string }>;
+  admins: Array<{ id: string; mobile: string; name: string }>;
+  audit: Array<{ lotId: string; at: string; actor: string; action: string; before: unknown; after: unknown }>;
   rules: Record<string, { walletEnabled: boolean; requiresId: boolean; label: string }>;
   users: Array<{ id: string; mobile: string; name: string; userType: "staff" | "student" | "guest"; campusId: string | null; email: string | null; state: "verified" }>;
   vehicles: Array<{ id: string; userId: string; plate: string }>;
@@ -36,9 +52,9 @@ export interface Db {
   sessions: Array<{ id: string; reservationId: string; state: "active" | "ended"; enteredAt: string; exitedAt: string | null }>;
   gateEvents: Array<{ id: string; kind: string; method: string; passId: string | null; flags: string[]; occurredAt: string; recordedOffline: boolean; receivedAt: string }>;
   otps: Record<string, { code: string; expiresAt: string }>;
-  tokens: Record<string, { userId: string; kind: "access" | "refresh" | "registration" | "attendant"; mobile?: string; deviceId?: string; expiresAt: string }>;
-  attendants: Array<{ id: string; mobile: string; name: string }>;
-  devices: Array<{ id: string; label: string; code: string; token: string | null }>;
+  tokens: Record<string, { userId: string; kind: "access" | "refresh" | "registration" | "attendant" | "admin"; mobile?: string; deviceId?: string; expiresAt: string }>;
+  attendants: Array<{ id: string; mobile: string; name: string; lotId: string }>;
+  devices: Array<{ id: string; label: string; code: string; token: string | null; lotId: string; revoked: boolean; at: string }>;
   sms: Array<{ id: number; to: string; body: string; at: string }>;
   lastPassShown: string | null;
 }
@@ -62,7 +78,7 @@ export function createStore(get: () => Db, set: (db: Db) => void, uuid: () => st
 }
 
 function tx(get: () => Db, uuid: () => string): ReservationTx {
-  const pool = (p: Db["pools"][number]): PoolSnapshot => ({ id: p.id, lotId: get().lot.id, kind: p.kind, capacity: p.capacity });
+  const pool = (p: Db["pools"][number]): PoolSnapshot => ({ id: p.id, lotId: p.lotId, kind: p.kind, capacity: p.capacity });
   const hold = (h: Db["holds"][number]): HoldSnapshot => ({
     id: h.id, reference: h.reference, userId: h.userId, vehicleId: h.vehicleId, lotId: h.lotId, poolId: h.poolId,
     window: { start: new Date(h.start), end: new Date(h.end) }, hours: h.hours, tariffId: h.tariffId,
@@ -73,16 +89,15 @@ function tx(get: () => Db, uuid: () => string): ReservationTx {
     async getUser(id) {
       const db = get();
       const u = db.users.find((x) => x.id === id);
-      return u ? ({ id: u.id, userType: u.userType, verificationState: u.state, accessibleEligible: false, walletEnabled: db.rules[u.userType]!.walletEnabled } satisfies UserSnapshot) : null;
+      return u ? ({ id: u.id, userType: u.userType, verificationState: u.state, accessibleEligible: false } satisfies UserSnapshot) : null;
     },
+    async getSite(lotId) { return siteOf(get(), lotId); },
     async vehicleBelongsTo(vehicleId, userId) { return get().vehicles.some((v) => v.id === vehicleId && v.userId === userId); },
     async tariffInForce(lotId) {
-      const db = get();
-      if (lotId !== db.lot.id) return null;
-      const t = db.tariff;
-      return { id: t.id, hourlyRateKobo: BigInt(t.rate), serviceFeeKobo: BigInt(t.fee), minHours: t.minHours, maxHours: t.maxHours };
+      const t = tariffOf(get(), lotId);
+      return t ? { id: t.id, hourlyRateKobo: BigInt(t.rate), serviceFeeKobo: BigInt(t.fee), minHours: t.minHours, maxHours: t.maxHours } : null;
     },
-    async listPools(lotId) { return lotId === get().lot.id ? get().pools.map(pool) : []; },
+    async listPools(lotId) { return get().pools.filter((p) => p.lotId === lotId).map(pool); },
     async lockPools(ids) { return get().pools.filter((p) => ids.includes(p.id)).map(pool); },
     async lockWallet() { /* requests are serialised */ },
     async claimsOverlapping(ids, window, now, excludeHoldId) {
@@ -144,3 +159,16 @@ function tx(get: () => Db, uuid: () => string): ReservationTx {
 }
 
 export { HOUR };
+
+/** The location's rules, as the Postgres store reads them (US-137, US-011). */
+export function siteOf(db: Db, lotId: string): SiteSnapshot | null {
+  const l = db.locations.find((x) => x.id === lotId);
+  if (!l) return null;
+  const pr = PROFILES[l.profile]!;
+  return { lotId: l.id, status: l.status, profile: l.profile, acceptedUserTypes: pr.accepted, walletUserTypes: pr.wallet, hours: l.hours, utcOffsetMinutes: 60 };
+}
+
+/** The latest tariff version in force (US-013). */
+export function tariffOf(db: Db, lotId: string) {
+  return db.tariffs.filter((t) => t.lotId === lotId).sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0] ?? null;
+}

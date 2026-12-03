@@ -65,6 +65,8 @@ async function query<T extends pg.QueryResultRow>(sql: string): Promise<T[]> {
 }
 async function signIn(page: Page, who: { mobile: string; e164: string }) {
   await page.goto("http://localhost:4173/");
+  // US-137: the driver chooses a location first.
+  await page.getByRole("listitem").filter({ hasText: "UNILAG Pilot Lot" }).click();
   await page.getByLabel("Mobile number").fill(who.mobile);
   await page.getByRole("button", { name: "Send code" }).click();
   await page.getByLabel("Code").fill(await lastCode(who.e164));
@@ -118,7 +120,7 @@ test("a guest reserves, pays at checkout behind a hold, and gets a pass", async 
   await signIn(d, GUEST);
   await expect(d.getByText("Good morning, Chidi")).toBeVisible();
   await expect(d.getByRole("link", { name: "Payments" })).toBeVisible(); // no wallet tab for a checkout driver
-  await d.getByRole("link", { name: "Reserve parking" }).click();
+  await d.getByRole("link", { name: "Reserve here" }).click();
   await expect(d.getByRole("button", { name: "Continue to pay · ₦1,500" })).toBeEnabled();
   await shot(d, "pay-1-guest-reserve");
   await d.getByRole("button", { name: "Continue to pay · ₦1,500" }).click();
@@ -165,7 +167,7 @@ test("staff short of balance top up from the booking screen and come straight ba
   await ctx.clock.install({ time: fakeNow() });
   const d = await ctx.newPage();
   await signIn(d, STAFF);
-  await d.getByRole("link", { name: "Reserve parking" }).click();
+  await d.getByRole("link", { name: "Reserve here" }).click();
   await d.getByLabel("Arrive from").selectOption("13");
   await expect(d.getByText("Your balance is ₦500 short")).toBeVisible();
   await shot(d, "topup-1-short");

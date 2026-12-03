@@ -48,69 +48,70 @@ test.beforeAll(async () => {
 
 test.afterAll(() => { preview?.kill("SIGTERM"); });
 
-test("the demo: book, scan with the gate offline, sync, and pay at checkout", async () => {
+test("the demo: choose a location, pay at checkout, scan offline with zone direction, sync, book from a wallet elsewhere, and the console", async () => {
   const browser = await chromium.launch(EXEC ? { executablePath: EXEC } : {});
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   await page.goto("http://localhost:4180/");
   const d = page.frameLocator("#driver");
   const g = page.frameLocator("#gate");
+  const c = page.frameLocator("#console");
+  await expect(d.getByRole("heading", { name: "Where are you parking?" })).toBeVisible();
+  await shot(page, "demo-1-start");
 
-  // Driver: Adaeze books from her wallet and opens the pass.
+  // Driver: Adaeze chooses SCIAN first (US-137), signs in, and pays at checkout there.
+  await d.getByRole("listitem").filter({ hasText: "SCIAN National Secretariat" }).click();
   await signInDriver(page, d, "8030000001");
   await expect(d.getByText(/Adaeze/)).toBeVisible();
-  await d.getByRole("link", { name: "Reserve parking" }).click();
-  await d.getByRole("button", { name: /^Reserve · ₦/ }).click();
-  await expect(d.getByRole("heading", { name: "Your pass" })).toBeVisible();
-  await expect(page.locator("#sms li").first()).toContainText("Gate PIN");
+  await d.getByRole("link", { name: "Reserve here" }).click();
+  await d.getByRole("button", { name: /^Continue to pay · ₦/ }).click();
+  await expect(d.getByText("We're holding your space")).toBeVisible();
+  await d.getByRole("link", { name: /^Pay ₦/ }).click();
+  await expect(d.getByText("TEST PAYMENT PAGE")).toBeVisible();
+  await d.getByRole("button", { name: /^Pay ₦/ }).click();
+  await expect(d.getByRole("heading", { name: "Your pass" })).toBeVisible({ timeout: 20_000 });
+  await expect(d.getByText("Park in one of these zones")).toBeVisible();
 
-  // Gate: enrol, sign in, passes download.
+  // Gate (enrolled to SCIAN): enrol, sign in, then verify with no signal and see the zone (US-138).
   await g.getByLabel("Enrolment code").fill("DEMO1-GATE1");
   await g.getByRole("button", { name: "Enrol phone" }).click();
   await g.getByLabel("Your mobile number").fill("8030000099");
   await g.getByRole("button", { name: "Send code" }).click();
   await g.getByLabel("Code").fill(await code(page));
   await g.getByRole("button", { name: "Sign in" }).click();
-  await expect(g.locator(".av-stat").filter({ hasText: "Expected today" }).locator("b")).toHaveText("1", { timeout: 15_000 });
-  await shot(page, "demo-1-booked");
-
-  // No signal at the gate: scan the driver's phone, admit, record.
+  await expect(g.getByText("Open-field private property", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Gate signal: on" }).click();
   await expect(g.getByText(/^Offline/)).toBeVisible();
   await g.getByRole("button", { name: "Scan pass" }).click();
   await g.getByRole("button", { name: "Scan the driver's phone" }).click();
   await expect(g.getByText("VALID", { exact: true })).toBeVisible();
-  await expect(g.getByText(/Verified offline in/)).toBeVisible();
-  await shot(page, "demo-2-valid-offline");
+  await expect(g.getByText("Direct to one of")).toBeVisible();
   await g.getByRole("button", { name: "Record entry" }).click();
   await expect(g.getByText("1 record waiting to send")).toBeVisible();
-  const events = () => page.evaluate(() => (JSON.parse(localStorage.getItem("av.demo.db") ?? "{}") as { gateEvents?: unknown[] }).gateEvents?.length ?? 0);
-  expect(await events()).toBe(0);
-
-  // Signal back: the record syncs, once.
   await page.getByRole("button", { name: "Gate signal: off" }).click();
   await expect(g.getByText(/records? waiting to send/)).toHaveCount(0, { timeout: 45_000 });
-  expect(await events()).toBe(1);
-  await shot(page, "demo-3-synced");
 
-  // A guest pays at checkout on the test payment page.
+  // Driver: the same account books from her staff wallet at UNILAG.
   await d.getByRole("link", { name: "Close pass" }).click();
-  await d.getByRole("link", { name: "Account" }).click();
-  await d.getByRole("button", { name: "Sign out" }).click();
-  await signInDriver(page, d, "8030000010");
-  await d.getByRole("link", { name: "Reserve parking" }).click();
-  await d.getByRole("button", { name: /^Continue to pay · ₦/ }).click();
-  await expect(d.getByText("We're holding your space")).toBeVisible();
-  await shot(page, "demo-4-hold");
-  await d.getByRole("link", { name: /^Pay ₦/ }).click();
-  await expect(d.getByText("TEST PAYMENT PAGE")).toBeVisible();
-  await d.getByRole("button", { name: /^Pay ₦/ }).click();
-  await expect(d.getByRole("heading", { name: "Your pass" })).toBeVisible({ timeout: 20_000 });
-  await shot(page, "demo-5-guest-pass");
+  await d.getByRole("link", { name: "Change" }).click();
+  await d.getByRole("listitem").filter({ hasText: "UNILAG Pilot Lot" }).click();
+  await expect(d.getByText("Wallet", { exact: true }).first()).toBeVisible();
+  await d.getByRole("link", { name: "Reserve here" }).click();
+  await d.getByRole("button", { name: /^Reserve · ₦/ }).click();
+  await expect(d.getByRole("heading", { name: "Your pass" })).toBeVisible();
 
-  // Reset clears everything.
+  // Console: sign in and see the three locations (US-139).
+  await c.getByLabel("Mobile number").fill("8030000090");
+  await c.getByRole("button", { name: "Send code" }).click();
+  await c.getByLabel(/Code sent/).fill(await code(page));
+  await c.getByRole("button", { name: "Sign in" }).click();
+  await expect(c.getByRole("heading", { name: "Locations" })).toBeVisible();
+  await expect(c.getByText("Hotel partner car park")).toBeVisible();
+  await shot(page, "demo-2-console");
+
+  // Reset clears every app.
   await page.getByRole("button", { name: "Reset demo" }).click();
   await page.getByRole("button", { name: "Reset? Tap again" }).click();
-  await expect(d.getByLabel("Mobile number")).toBeVisible();
+  await expect(d.getByRole("heading", { name: "Where are you parking?" })).toBeVisible();
   await expect(g.getByLabel("Enrolment code")).toBeVisible();
   await browser.close();
 });

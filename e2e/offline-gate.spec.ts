@@ -133,6 +133,9 @@ test("a car is admitted and released at a gate with no network, and the records 
   await driverCtx.clock.install({ time: fakeNow() });
   const d = await driverCtx.newPage();
   await d.goto("http://localhost:4173/");
+  await shot(d, "driver-0-locations");
+  // US-137: the driver chooses a location first.
+  await d.getByRole("listitem").filter({ hasText: "UNILAG Pilot Lot" }).click();
   await shot(d, "driver-1-sign-up");
   await d.getByLabel("Mobile number").fill(DRIVER.mobile);
   await d.getByRole("button", { name: "Send code" }).click();
@@ -142,7 +145,7 @@ test("a car is admitted and released at a gate with no network, and the records 
   await expect(d.getByText("₦5,000")).toBeVisible();
   await expect(d.getByText("12 of 12 free")).toBeVisible();
   await shot(d, "driver-2-home");
-  await d.getByRole("link", { name: "Reserve parking" }).click();
+  await d.getByRole("link", { name: "Reserve here" }).click();
   await expect(d.getByRole("button", { name: "Reserve · ₦1,500" })).toBeEnabled();
   await expect(d.getByText("₦5,000 → ₦3,500")).toBeVisible();
   await shot(d, "driver-3-reserve");
@@ -168,7 +171,7 @@ test("a car is admitted and released at a gate with no network, and the records 
   await driverBrowser.close();
 
   // ——— Gate phone: enrol, sign in, download passes (online) ———
-  const lotId = (await query<{ id: string }>("SELECT id FROM lot"))[0]!.id;
+  const lotId = (await query<{ id: string }>("SELECT id FROM lot WHERE slug = 'unilag'"))[0]!.id;
   const env = { DATABASE_URL: DB_URL, NODE_ENV: "development", AVAILO_CLOCK_START: fakeNow().toISOString() };
   run("pnpm", ["-s", "gate:admin", "attendant", "add", lotId, ATTENDANT.e164, "Bola Gate"], env);
   const enrolment = /Enrolment code[^:]*: ([0-9A-Z-]+)/.exec(run("pnpm", ["-s", "gate:admin", "device", "add", lotId, "Gate phone 1"], env))![1]!;
