@@ -4,7 +4,18 @@ export interface AppConfig {
   readonly databaseUrl: string;
   readonly jwtSecret: Uint8Array;
   readonly otpPepper: string;
-  readonly smsProvider: "dev";
+  readonly smsProvider: "dev" | "termii";
+  /** SMS provider settings (US-001, US-059). Present only for the configured provider. */
+  readonly sms: {
+    readonly termii: null | {
+      readonly apiKey: string;
+      readonly senderId: string;
+      readonly baseUrl: string;
+      readonly channel: "dnd" | "generic";
+      /** Signs delivery-report webhooks. */
+      readonly secretKey: string;
+    };
+  };
   readonly accessTokenTtlSeconds: number;
   readonly refreshTokenTtlSeconds: number;
   readonly registrationTokenTtlSeconds: number;
@@ -45,6 +56,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     return devDefault;
   };
   const smsProvider = (env.SMS_PROVIDER ?? "dev") as AppConfig["smsProvider"];
+  if (smsProvider !== "dev" && smsProvider !== "termii") throw new Error(`SMS_PROVIDER must be dev or termii, not ${String(smsProvider)}`);
   if (mode === "production" && smsProvider === "dev") {
     throw new Error("SMS_PROVIDER=dev is not allowed in production");
   }
@@ -54,6 +66,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     jwtSecret: new TextEncoder().encode(required("JWT_SECRET", "dev-only-jwt-secret-change-me-0123456789")),
     otpPepper: required("OTP_PEPPER", "dev-only-otp-pepper"),
     smsProvider,
+    sms: { termii: smsProvider === "termii" ? termii(env, mode) : null },
     accessTokenTtlSeconds: 15 * 60,
     refreshTokenTtlSeconds: 30 * 24 * 3600,
     registrationTokenTtlSeconds: 15 * 60,
@@ -80,6 +93,21 @@ function payments(env: NodeJS.ProcessEnv, mode: AppConfig["env"], required: (n: 
     fallbackEmailDomain: required("PAYMENT_FALLBACK_EMAIL_DOMAIN", "drivers.availo.test"),
     runJobs: (env.PAYMENT_JOBS ?? (mode === "test" ? "off" : "on")) === "on",
   };
+}
+
+function termii(env: NodeJS.ProcessEnv, mode: AppConfig["env"]): NonNullable<AppConfig["sms"]["termii"]> {
+  const need = (name: string): string => {
+    const v = env[name]?.trim();
+    if (!v) throw new Error(`${name} must be set when SMS_PROVIDER=termii`);
+    return v;
+  };
+  const senderId = need("TERMII_SENDER_ID");
+  if (!/^[A-Za-z0-9 ]{3,11}$/.test(senderId)) throw new Error("TERMII_SENDER_ID must be 3–11 letters, digits or spaces");
+  const baseUrl = need("TERMII_BASE_URL");
+  if (mode === "production" && !baseUrl.startsWith("https://")) throw new Error("TERMII_BASE_URL must be https in production");
+  const channel = (env.TERMII_CHANNEL ?? "dnd") as "dnd" | "generic";
+  if (channel !== "dnd" && channel !== "generic") throw new Error("TERMII_CHANNEL must be dnd or generic");
+  return { apiKey: need("TERMII_API_KEY"), senderId, baseUrl, channel, secretKey: need("TERMII_SECRET_KEY") };
 }
 
 function hex32(name: string, value: string): Uint8Array {

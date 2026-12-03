@@ -1,8 +1,10 @@
 import { type DynamicModule, Module } from "@nestjs/common";
 import { APP_CONFIG, type AppConfig } from "./config.js";
 import { CLOCK, type Clock, systemClock } from "./common/clock.js";
-import { DbModule } from "./common/db.js";
-import { DevSmsSender, SMS_SENDER, type SmsSender } from "./sms/sms.js";
+import { DbModule, PG_POOL } from "./common/db.js";
+import { DevSmsSender, RecordingSmsSender, SMS_SENDER, type SmsSender } from "./sms/sms.js";
+import { TermiiSmsSender } from "./sms/termii.js";
+import { SmsWebhooksController } from "./sms/sms-webhook.controller.js";
 import { AuthController } from "./auth/auth.controller.js";
 import { AuthGuard } from "./auth/auth.guard.js";
 import { OtpService } from "./auth/otp.service.js";
@@ -40,11 +42,15 @@ export class AppModule {
       module: AppModule,
       imports: [DbModule],
       global: true,
-      controllers: [AuthController, RegistrationController, ReservationsController, PassesController, GateController, DriverController, PaymentsController, WebhooksController, LocationsController, AdminAuthController, AdminController],
+      controllers: [AuthController, RegistrationController, ReservationsController, PassesController, GateController, DriverController, PaymentsController, WebhooksController, LocationsController, AdminAuthController, AdminController, SmsWebhooksController],
       providers: [
         { provide: APP_CONFIG, useValue: config },
         { provide: CLOCK, useValue: overrides.clock ?? systemClock },
-        { provide: SMS_SENDER, useValue: overrides.sms ?? new DevSmsSender(config.env === "development") },
+        {
+          provide: SMS_SENDER,
+          inject: [PG_POOL],
+          useFactory: (pool: import("pg").Pool) => new RecordingSmsSender(overrides.sms ?? smsSender(config), pool),
+        },
         { provide: PAYMENT_PROVIDER, useValue: overrides.payments ?? new PaystackProvider(config.payments.paystackSecretKey, config.payments.paystackBaseUrl) },
         OtpService,
         TokensService,
@@ -63,4 +69,12 @@ export class AppModule {
       exports: [APP_CONFIG, CLOCK],
     };
   }
+}
+
+function smsSender(config: AppConfig): SmsSender {
+  const t = config.sms.termii;
+  if (config.smsProvider === "termii" && t) {
+    return new TermiiSmsSender({ apiKey: t.apiKey, senderId: t.senderId, baseUrl: t.baseUrl, channel: t.channel });
+  }
+  return new DevSmsSender(config.env === "development");
 }
