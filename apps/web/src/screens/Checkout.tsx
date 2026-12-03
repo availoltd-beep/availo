@@ -80,7 +80,7 @@ export function Checkout({ holdId, returning }: { holdId: string; returning?: bo
       {held ? (
         <>
           <section className={`av-hold${left < 120 ? " low" : ""}`} aria-live="polite">
-            <span style={{ display: "flex", color: "var(--line)" }}><Icon name="clock" size={30} color="#F4C21B" /></span>
+            <span style={{ display: "flex", color: "var(--line)" }}><Icon name="clock" size={30} color="var(--accent)" /></span>
             <div className="msg">We&apos;re holding your space. Pay before the timer runs out.</div>
             <div className="timer" role="timer" aria-label={`${Math.floor(left / 60)} minutes ${left % 60} seconds left`}>{mmss(left)}</div>
           </section>

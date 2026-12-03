@@ -58,7 +58,7 @@ export function Home() {
             <div className="av-hint">{accessible.capacity} accessible bays are held for drivers verified for accessible parking.</div>
           ) : null}
         </section>
-        <a className="av-btn" href="/reserve" onClick={go("/reserve")}><Icon name="car" color="#1E2124" />Reserve parking</a>
+        <a className="av-btn" href="/reserve" onClick={go("/reserve")}><Icon name="car" color="currentColor" />Reserve parking</a>
         {next ? (
           <a className="av-item" href={`/pass/${next.id}`} onClick={go(`/pass/${next.id}`)}>
             <span style={{ display: "flex", color: "var(--muted)" }}><Icon name="calendar" /></span>

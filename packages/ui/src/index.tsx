@@ -8,7 +8,7 @@ import { useId } from "react";
 type IconName =
   | "back" | "forward" | "close" | "check" | "bell" | "car" | "calendar" | "home" | "list" | "wallet" | "account" | "pin-map"
   | "offline" | "online" | "access" | "clock" | "exit" | "entry" | "search" | "phone" | "scan" | "keypad" | "minus" | "plus"
-  | "x" | "alert" | "sync" | "lock" | "card" | "bank" | "receipt";
+  | "x" | "alert" | "sync" | "lock" | "card" | "bank" | "receipt" | "building" | "edit" | "pause" | "play" | "layers";
 
 const PATHS: Record<IconName, ReactNode> = {
   back: <path d="M15 18l-6-6 6-6" />,
@@ -41,6 +41,11 @@ const PATHS: Record<IconName, ReactNode> = {
   card: <><rect x="3" y="5.5" width="18" height="13" rx="2" /><path d="M3 10h18M7 15h3" /></>,
   bank: <><path d="M3 9l9-5 9 5" /><path d="M5 9v9M9.5 9v9M14.5 9v9M19 9v9M3 20h18" /></>,
   receipt: <><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6M9 12h6" /></>,
+  building: <><path d="M4 21V5a1 1 0 011-1h9a1 1 0 011 1v16" /><path d="M15 9h4a1 1 0 011 1v11" /><path d="M8 8h3M8 12h3M8 16h3M3 21h18" /></>,
+  edit: <><path d="M4 20h4L19 9l-4-4L4 16z" /><path d="M13.5 6.5l4 4" /></>,
+  pause: <path d="M9 5v14M15 5v14" />,
+  play: <path d="M7 5l12 7-12 7z" />,
+  layers: <><path d="M12 3l9 5-9 5-9-5z" /><path d="M3 13l9 5 9-5" /></>,
   sync: <><path d="M20 11a8 8 0 00-14.3-4.9L4 8" /><path d="M4 4v4h4" /><path d="M4 13a8 8 0 0014.3 4.9L20 16" /><path d="M20 20v-4h-4" /></>,
 };
 
@@ -56,13 +61,13 @@ export function Shell({ children }: { children: ReactNode }) {
   return <div className="av-shell">{children}</div>;
 }
 
-export function BrandBar({ gate, subtitle, right }: { gate?: boolean; subtitle?: string; right?: ReactNode }) {
+export function BrandBar({ gate, console: isConsole, subtitle, right }: { gate?: boolean; console?: boolean; subtitle?: string; right?: ReactNode }) {
   return (
     <header className={`av-bar${subtitle ? " tall" : ""}`}>
       <div className="av-brand">
         <div className="av-brand-row">
           <div className="av-mark" aria-hidden="true">A</div>
-          <span className="av-wordmark">{gate ? "AVAILO GATE" : "AVAILO"}</span>
+          <span className="av-wordmark">{gate ? "Availo Gate" : isConsole ? "Availo Console" : "Availo"}</span>
         </div>
         {subtitle ? <span className="av-brand-sub">{subtitle}</span> : null}
       </div>
@@ -168,7 +173,7 @@ export function BottomNav({ items, current }: { items: Array<{ key: string; labe
 
 export type ResultTone = "ok" | "warn" | "bad" | "neutral";
 export function ResultBanner({ tone, status, sub, icon }: { tone: ResultTone; status: string; sub?: string; icon: IconName }) {
-  const colors: Record<ResultTone, string> = { ok: "#1F7A4D", warn: "#C2410C", bad: "#B42318", neutral: "#3A3F45" };
+  const colors: Record<ResultTone, string> = { ok: "#15803D", warn: "#C2410C", bad: "#B42318", neutral: "#1C2B4F" };
   return (
     <section className={`av-result ${tone}`} aria-live="assertive">
       <span className="badge"><Icon name={icon} size={34} color={colors[tone]} strokeWidth={2.6} /></span>

@@ -34,7 +34,7 @@ export function Pass({ reservationId }: { reservationId: string }) {
       const step = Math.floor(Date.now() / 1000 / STEP_SECONDS);
       if (step === lastStep) return;
       lastStep = step;
-      QRCode.toString(qrText(pass.qr.signedPart, secret, new Date()), { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#1E2124", light: "#FFFFFF" } })
+      QRCode.toString(qrText(pass.qr.signedPart, secret, new Date()), { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#0E1A36", light: "#FFFFFF" } })
         .then(setSvg).catch(() => setSvg(""));
     };
     render();

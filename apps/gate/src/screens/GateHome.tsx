@@ -43,7 +43,7 @@ export function GateHome() {
           <div className="av-stat"><b className={overstaying.length ? "warn" : ""}>{overstaying.length}</b><span>Overstaying</span></div>
         </div>
         <button type="button" className="av-scan" onClick={() => navigate("/scan")} disabled={!cache}>
-          <Icon name="scan" size={56} color="#1E2124" strokeWidth={2.2} />Scan pass
+          <Icon name="scan" size={56} color="currentColor" strokeWidth={2.2} />Scan pass
         </button>
         <div className="av-btn-grid">
           <button type="button" className="av-btn outline" style={{ minHeight: 64, fontSize: 20 }} onClick={() => navigate("/pin")} disabled={!cache}><Icon name="keypad" />Enter PIN</button>

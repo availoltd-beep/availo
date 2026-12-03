@@ -14,11 +14,11 @@ export default defineConfig(({ mode }) => ({
       manifest: {
         name: "Availo",
         short_name: "Availo",
-        description: "Reserve parking at the UNILAG pilot lot.",
+        description: "Choose a location and reserve parking.",
         start_url: "/",
         display: "standalone",
-        background_color: "#F7F6F2",
-        theme_color: "#1E2124",
+        background_color: "#F4F6FA",
+        theme_color: "#0E1A36",
         icons: [
           { src: "icon-192.png", sizes: "192x192", type: "image/png" },
           { src: "icon-512.png", sizes: "512x512", type: "image/png" },

@@ -160,7 +160,7 @@ export function Reserve() {
         ) : null}
         <div className="av-spacer" />
         {short ? (
-          <a className="av-btn" href={topUpHref} onClick={go(topUpHref)}><Icon name="wallet" color="#1E2124" />Top up {naira(topUpBy)}</a>
+          <a className="av-btn" href={topUpHref} onClick={go(topUpHref)}><Icon name="wallet" color="currentColor" />Top up {naira(topUpBy)}</a>
         ) : (
           <button type="button" className="av-btn" onClick={reserve} disabled={busy || !quote || quote.available === 0 || !vehicle}>
             {busy ? (checkout ? "Holding your space…" : "Reserving…")
