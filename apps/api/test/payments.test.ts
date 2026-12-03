@@ -114,7 +114,7 @@ describe("US-134, US-135 checkout behind a hold (§4.13 steps 3–5)", () => {
     const a = await http().get(`/lots/${seeded.lotId}/availability`).query({ start: TOMORROW_10, hours: 3 }).set(as(g)).expect(200);
     expect(a.body).toMatchObject({ paymentPath: "checkout", rateKobo: "50000", serviceFeeKobo: "10000", amountKobo: "160000", balanceBeforeKobo: null });
     const me = await http().get("/me").set(as(g)).expect(200);
-    expect(me.body).toMatchObject({ paymentPath: "checkout", walletBalanceKobo: null });
+    expect(me.body).toMatchObject({ hasWallet: false, walletBalanceKobo: null });
   });
 
   it("holds the space, takes payment on the provider's page, and confirms only after verifying — exactly once", async () => {

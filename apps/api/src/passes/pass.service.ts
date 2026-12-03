@@ -7,6 +7,7 @@ import { CLOCK, type Clock } from "../common/clock.js";
 import { PG_POOL } from "../common/db.js";
 import { ApiError } from "../common/errors.js";
 import { SMS_SENDER, type SmsSender } from "../sms/sms.js";
+import { LocationsService, type ZoneView } from "../locations/locations.service.js";
 
 /** The attendant device caches 24 hours of passes (NFR-OFF-01); PINs are unique across that horizon. */
 export const CACHE_HORIZON_HOURS = 24;
@@ -42,6 +43,7 @@ export class PassService {
     @Inject(PG_POOL) private readonly pool: pg.Pool,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(SMS_SENDER) private readonly sms: SmsSender,
+    @Inject(LocationsService) private readonly locations: LocationsService,
   ) {
     this.pinPepper = this.derive("pin-lookup");
     this.pinKey = this.derive("pin-encryption");
@@ -159,10 +161,13 @@ export class PassService {
   async driverView(userId: string, reservationId: string) {
     const p = await this.load("r.id = $1 AND r.user_id = $2", [reservationId, userId]);
     if (!p) return null;
+    const loc = await this.locations.get(p.lot_id, { includeDrafts: true });
     return {
       passId: p.pass_id,
       reference: p.reference,
       lot: { id: p.lot_id, name: p.lot_name },
+      // US-138: where to go once through the gate.
+      location: { name: loc.name, area: loc.area, gateDirections: loc.gateDirections, zones: zonesFor(loc.zones, p.pool_kind === "accessible") },
       window: { start: p.s.toISOString(), end: p.e.toISOString() },
       earlyEntryMinutes: p.early_entry_minutes,
       plate: p.plate,
@@ -180,7 +185,7 @@ export class PassService {
    * pass whose window overlaps the next 24 hours. PIN hashes are salted fresh for
    * each cache so one device's cache cannot be matched against another's.
    */
-  async gateCache(lotId: string): Promise<{ lotId: string; lotName: string; pinSalt: string; generatedAt: string; validUntil: string; publicKeys: Array<{ keyId: number; publicKey: string }>; passes: GatePassEntry[] }> {
+  async gateCache(lotId: string): Promise<{ lotId: string; lotName: string; location: Awaited<ReturnType<LocationsService["forGate"]>>; pinSalt: string; generatedAt: string; validUntil: string; publicKeys: Array<{ keyId: number; publicKey: string }>; passes: GatePassEntry[] }> {
     const now = this.clock.now();
     const until = new Date(now.getTime() + CACHE_HORIZON_HOURS * 3_600_000);
     const rows = await this.loadAll(
@@ -189,10 +194,12 @@ export class PassService {
              OR EXISTS (SELECT 1 FROM parking_session ps WHERE ps.reservation_id = r.id AND ps.state = 'active'))`,
       [lotId, now, until]);
     const salt = randomBytes(16);
-    const { rows: [lot] } = await this.pool.query<{ name: string }>("SELECT name FROM lot WHERE id = $1", [lotId]);
+    // US-137, US-138: the location as the console last set it travels with the passes.
+    const location = await this.locations.forGate(lotId);
     return {
       lotId,
-      lotName: lot?.name ?? "",
+      lotName: location.name,
+      location,
       pinSalt: toBase64Url(salt),
       generatedAt: now.toISOString(),
       // NFR-OFF-05: the device purges the cache at the end of its window.
@@ -218,4 +225,9 @@ export class PassService {
   private async loadAll(where: string, params: unknown[]): Promise<PassRow[]> {
     return (await this.pool.query<PassRow>(`${PASS_SELECT} WHERE ${where}`, params)).rows;
   }
+}
+
+/** The zones a booking is directed to: accessible zones for an accessible booking, general zones otherwise (US-138). */
+export function zonesFor(zones: ZoneView[], accessible: boolean): ZoneView[] {
+  return zones.filter((z) => (z.serves === "accessible") === accessible);
 }

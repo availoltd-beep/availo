@@ -1,4 +1,4 @@
-import type { Claim, HoldReleaseReason, HoldSnapshot, PoolSnapshot, TariffSnapshot, TimeWindow, UserSnapshot, WalletBalances } from "./types.js";
+import type { SiteSnapshot, Claim, HoldReleaseReason, HoldSnapshot, PoolSnapshot, TariffSnapshot, TimeWindow, UserSnapshot, WalletBalances } from "./types.js";
 
 /**
  * The persistence port the engine drives. An adapter (packages/db) implements it
@@ -18,6 +18,8 @@ export interface ReservationStore {
 
 export interface ReservationTx {
   getUser(userId: string): Promise<UserSnapshot | null>;
+  /** The location's status, profile rules and opening hours (US-137, US-011). */
+  getSite(lotId: string): Promise<SiteSnapshot | null>;
   vehicleBelongsTo(vehicleId: string, userId: string): Promise<boolean>;
   tariffInForce(lotId: string, userType: UserSnapshot["userType"], at: Date): Promise<TariffSnapshot | null>;
   listPools(lotId: string): Promise<PoolSnapshot[]>;

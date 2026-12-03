@@ -1,5 +1,5 @@
 import type pg from "pg";
-import type { Claim, HoldSnapshot, PoolSnapshot, ReservationStore, ReservationTx, UserSnapshot } from "@availo/engine";
+import type { Claim, HoldSnapshot, PoolSnapshot, ReservationStore, ReservationTx, SiteSnapshot, UserSnapshot, UserType } from "@availo/engine";
 
 /**
  * Postgres implementation of the engine's store port.
@@ -53,20 +53,37 @@ const toHold = (r: HoldRow): HoldSnapshot => ({
 interface PoolRow { id: string; lot_id: string; kind: PoolSnapshot["kind"]; capacity: number }
 const toPool = (r: PoolRow): PoolSnapshot => ({ id: r.id, lotId: r.lot_id, kind: r.kind, capacity: r.capacity });
 
+/** A location's rules: its status, its profile's user types, and its opening hours (US-137, US-011). */
+export async function loadSite(c: Pick<pg.Pool, "query">, lotId: string): Promise<SiteSnapshot | null> {
+  const { rows: [l] } = await c.query<{ id: string; status: SiteSnapshot["status"]; profile: string; accepted: UserType[]; wallet: UserType[] }>(
+    `SELECT l.id, l.status, l.profile, lp.accepted_user_types::text[] AS accepted, lp.wallet_user_types::text[] AS wallet
+       FROM lot l JOIN location_profile lp ON lp.code = l.profile WHERE l.id = $1`,
+    [lotId],
+  );
+  if (!l) return null;
+  const { rows: hours } = await c.query<{ weekday: number; opens_min: number; closes_min: number }>(
+    "SELECT weekday, opens_min, closes_min FROM opening_hours WHERE lot_id = $1 ORDER BY weekday", [lotId]);
+  return {
+    lotId: l.id, status: l.status, profile: l.profile, acceptedUserTypes: l.accepted, walletUserTypes: l.wallet,
+    hours: hours.map((h) => ({ weekday: h.weekday, opensMin: h.opens_min, closesMin: h.closes_min })),
+    utcOffsetMinutes: 60, // Africa/Lagos: WAT, UTC+1, no daylight saving
+  };
+}
+
 /** A plain object of functions over one client — one transaction. */
 function pgTx(c: pg.PoolClient): ReservationTx {
   return {
     async getUser(userId) {
-      const { rows } = await c.query<{ id: string; user_type: UserSnapshot["userType"]; verification_state: UserSnapshot["verificationState"]; accessible_eligible: boolean; wallet_enabled: boolean | null }>(
-        `SELECT u.id, u.user_type, u.verification_state, u.accessible_eligible, r.wallet_enabled
-           FROM app_user u LEFT JOIN user_type_rule r ON r.user_type = u.user_type WHERE u.id = $1`,
+      const { rows } = await c.query<{ id: string; user_type: UserSnapshot["userType"]; verification_state: UserSnapshot["verificationState"]; accessible_eligible: boolean }>(
+        "SELECT id, user_type, verification_state, accessible_eligible FROM app_user WHERE id = $1",
         [userId],
       );
       const r = rows[0];
-      return r ? {
-        id: r.id, userType: r.user_type, verificationState: r.verification_state, accessibleEligible: r.accessible_eligible,
-        walletEnabled: r.wallet_enabled ?? false,
-      } : null;
+      return r ? { id: r.id, userType: r.user_type, verificationState: r.verification_state, accessibleEligible: r.accessible_eligible } : null;
+    },
+
+    async getSite(lotId) {
+      return loadSite(c, lotId);
     },
 
     async vehicleBelongsTo(vehicleId, userId) {

@@ -416,11 +416,12 @@ describe("Ledger read (handover §7 item 11, US-019, US-020)", () => {
     expect(list.map((r: { reference: string; upcoming: boolean }) => [r.reference, r.upcoming])).toEqual([[a.body.reference, true], [b.body.reference, true]]);
   });
 
-  it("lists lots with their pools, assuming nothing about there being one", async () => {
+  it("lists every live location with its pools, assuming nothing about there being one", async () => {
     const token = await signInSeeded(0);
     const lots = (await http().get("/lots").set("Authorization", `Bearer ${token}`).expect(200)).body;
-    expect(lots).toHaveLength(1);
-    expect(lots[0]).toMatchObject({ id: seeded.lotId, name: "UNILAG Pilot Lot", earlyEntryMinutes: 15 });
-    expect(lots[0].pools).toEqual([{ kind: "campus", capacity: 12 }, { kind: "open", capacity: 6 }, { kind: "accessible", capacity: 2 }]);
+    expect(lots.map((l: { name: string }) => l.name).sort()).toEqual(["Hotel partner car park", "SCIAN National Secretariat", "UNILAG Pilot Lot"]);
+    const unilag = lots.find((l: { id: string }) => l.id === seeded.lotId);
+    expect(unilag).toMatchObject({ name: "UNILAG Pilot Lot", profile: "university", earlyEntryMinutes: 15, walletUserTypes: ["staff", "student"] });
+    expect(unilag.pools.map((p: { kind: string; capacity: number }) => [p.kind, p.capacity])).toEqual([["campus", 12], ["open", 6], ["accessible", 2]]);
   });
 });

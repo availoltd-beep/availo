@@ -34,10 +34,10 @@ export async function resetDatabase(pool: pg.Pool): Promise<void> {
 export async function seedPilotLot(pool: pg.Pool, split = { campus: 12, open: 6, accessible: 2 }): Promise<SeededLot> {
   const total = split.campus + split.open + split.accessible;
   const { rows: [property] } = await pool.query<{ id: string }>(
-    "INSERT INTO property (name) VALUES ('University of Lagos') RETURNING id",
+    "INSERT INTO property (name, kind) VALUES ('University of Lagos', 'university') RETURNING id",
   );
   const { rows: [lot] } = await pool.query<{ id: string }>(
-    "INSERT INTO lot (property_id, name, total_bays) VALUES ($1, 'Pilot lot', $2) RETURNING id",
+    "INSERT INTO lot (property_id, name, slug, profile, total_bays) VALUES ($1, 'Pilot lot', 'pilot-' || gen_random_uuid(), 'university', $2) RETURNING id",
     [property!.id, total],
   );
   const pools = {} as SeededLot["pools"];

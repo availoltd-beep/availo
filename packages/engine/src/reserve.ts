@@ -1,7 +1,8 @@
 import { candidatePools, choosePool } from "./capacity.js";
+import { paymentPathAt, withinOpeningHours } from "./site.js";
 import type { ReservationTx, ReservationStore } from "./store.js";
 import type {
-  ConsumptionOrder, PoolSnapshot, RejectReason, ReserveRequest, ReserveResult, TariffSnapshot, TimeWindow, UserSnapshot, WalletBalances,
+  ConsumptionOrder, PoolSnapshot, SiteSnapshot, RejectReason, ReserveRequest, ReserveResult, TariffSnapshot, TimeWindow, UserSnapshot, WalletBalances,
 } from "./types.js";
 
 const HOUR_MS = 3_600_000;
@@ -10,6 +11,7 @@ const BOOKABLE_STATES = new Set(["verified", "flagged"]); // US-136: a flagged a
 /** What every booking path checks before it touches capacity. */
 export interface Prepared {
   readonly user: UserSnapshot;
+  readonly site: SiteSnapshot;
   readonly tariff: TariffSnapshot;
   readonly window: TimeWindow;
   readonly candidates: readonly PoolSnapshot[];
@@ -32,8 +34,14 @@ export async function prepare(
   const user = await tx.getUser(req.userId);
   if (!user) return fail("USER_NOT_FOUND");
   if (!BOOKABLE_STATES.has(user.verificationState)) return fail("USER_NOT_BOOKABLE");
-  if (path === "wallet" && !user.walletEnabled) return fail("WALLET_PATH_NOT_AVAILABLE");
-  if (path === "checkout" && user.walletEnabled) return fail("CHECKOUT_PATH_NOT_AVAILABLE");
+  const site = await tx.getSite(req.lotId);
+  if (!site) return fail("LOCATION_NOT_FOUND");
+  if (site.status !== "live") return fail("LOCATION_NOT_BOOKABLE");
+  if (!site.acceptedUserTypes.includes(user.userType)) return fail("USER_TYPE_NOT_ACCEPTED");
+  // US-137: the location decides the payment path; the client never chooses it.
+  const sitePath = paymentPathAt(site, user.userType);
+  if (path === "wallet" && sitePath !== "wallet") return fail("WALLET_PATH_NOT_AVAILABLE");
+  if (path === "checkout" && sitePath !== "checkout") return fail("CHECKOUT_PATH_NOT_AVAILABLE");
   if (!(await tx.vehicleBelongsTo(req.vehicleId, user.id))) return fail("VEHICLE_NOT_REGISTERED");
 
   const tariff = await tx.tariffInForce(req.lotId, user.userType, req.now);
@@ -41,6 +49,7 @@ export async function prepare(
   if (!Number.isInteger(req.hours) || req.hours < tariff.minHours || req.hours > tariff.maxHours) return fail("INVALID_WINDOW");
   if (req.start.getTime() < req.now.getTime()) return fail("INVALID_WINDOW");
   const window: TimeWindow = { start: req.start, end: new Date(req.start.getTime() + req.hours * HOUR_MS) };
+  if (!withinOpeningHours(site, window)) return fail("OUTSIDE_OPENING_HOURS");
 
   const candidates = candidatePools(user, await tx.listPools(req.lotId), { accessible: req.accessible ?? false });
   if (!candidates.ok) return fail(candidates.reason);
@@ -51,7 +60,7 @@ export async function prepare(
   const serviceFeeKobo = tariff.serviceFeeKobo;
   return {
     ok: true,
-    value: { user, tariff, window, candidates: candidates.pools, rateKobo, serviceFeeKobo, amountKobo: rateKobo * BigInt(req.hours) + serviceFeeKobo },
+    value: { user, site, tariff, window, candidates: candidates.pools, rateKobo, serviceFeeKobo, amountKobo: rateKobo * BigInt(req.hours) + serviceFeeKobo },
   };
 }
 

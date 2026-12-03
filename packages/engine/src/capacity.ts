@@ -77,3 +77,17 @@ export function choosePool(
   }
   return null;
 }
+
+/**
+ * The smallest capacity a pool can be set to without breaking a commitment
+ * already made: the peak number of confirmed bookings and live holds held at
+ * once at any instant from now on (US-023). A console capacity edit below this
+ * is refused, so an edit can never break the hard cap.
+ */
+export function minimumCapacity(claims: readonly Claim[], now: Date): number {
+  const ends = claims.map((c) => c.window.end.getTime());
+  if (ends.length === 0) return 0;
+  const horizon = new Date(Math.max(...ends));
+  if (horizon <= now) return 0;
+  return peakOccupancy(claims, { start: now, end: horizon });
+}

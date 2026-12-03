@@ -2,10 +2,23 @@ import { fromBase64Url, resolveEntry, verifyPin, verifyQr, type GateCache, type 
 import { normalisePlate } from "@availo/shared";
 import type { GateStore } from "./store.js";
 
+/** The device's location as the console last set it (US-137, US-138). Refreshed with every cache. */
+export interface GateLocation {
+  id: string;
+  name: string;
+  profile: string;
+  profileLabel: string;
+  status: "draft" | "live" | "paused";
+  area: string | null;
+  todayHours: string | null;
+  zones: Array<{ code: string; label: string; serves: "campus" | "open" | "accessible"; bays: number; direction: string | null }>;
+}
+
 /** The cache as the server sends it (GET /gate/cache). */
 export interface CacheDocument {
   lotId: string;
   lotName?: string;
+  location?: GateLocation;
   pinSalt: string;
   generatedAt: string;
   validUntil: string;

@@ -22,6 +22,10 @@ import { PaymentsService } from "./payments/payments.service.js";
 import { ReceiptsService } from "./payments/receipts.service.js";
 import { PaymentJobs } from "./payments/payment-jobs.js";
 import { PaymentsController, WebhooksController } from "./payments/payments.controller.js";
+import { LocationsService } from "./locations/locations.service.js";
+import { LocationsController } from "./locations/locations.controller.js";
+import { AdminAuthService, AdminGuard } from "./admin/admin-auth.js";
+import { AdminAuthController, AdminController } from "./admin/admin.controller.js";
 
 export interface AppOverrides { clock?: Clock; sms?: SmsSender; payments?: PaymentProvider }
 
@@ -36,7 +40,7 @@ export class AppModule {
       module: AppModule,
       imports: [DbModule],
       global: true,
-      controllers: [AuthController, RegistrationController, ReservationsController, PassesController, GateController, DriverController, PaymentsController, WebhooksController],
+      controllers: [AuthController, RegistrationController, ReservationsController, PassesController, GateController, DriverController, PaymentsController, WebhooksController, LocationsController, AdminAuthController, AdminController],
       providers: [
         { provide: APP_CONFIG, useValue: config },
         { provide: CLOCK, useValue: overrides.clock ?? systemClock },
@@ -52,6 +56,9 @@ export class AppModule {
         PaymentsService,
         ReceiptsService,
         PaymentJobs,
+        LocationsService,
+        AdminAuthService,
+        AdminGuard,
       ],
       exports: [APP_CONFIG, CLOCK],
     };

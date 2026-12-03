@@ -4,6 +4,7 @@ import { AuthGuard, CurrentUser } from "../auth/auth.guard.js";
 import type { AccessClaims } from "../auth/tokens.service.js";
 import { CLOCK, type Clock } from "../common/clock.js";
 import { PG_POOL } from "../common/db.js";
+import { LocationsService } from "../locations/locations.service.js";
 
 /** Read endpoints behind the driver app's home, bookings and wallet screens. */
 @Controller()
@@ -12,19 +13,13 @@ export class DriverController {
   constructor(
     @Inject(PG_POOL) private readonly pool: pg.Pool,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(LocationsService) private readonly locations: LocationsService,
   ) {}
 
-  /** US-009: the lots a driver can book. One in MVP1; nothing here assumes that. */
+  /** US-009, US-137: the locations a driver can book, with their rules and live space. Same view as GET /locations. */
   @Get("lots")
   async lots() {
-    const { rows } = await this.pool.query<{ id: string; name: string; building: string | null; gate_directions: string | null; entrance_photo_url: string | null; early_entry_minutes: number; property: string; pools: Array<{ kind: string; capacity: number }> }>(
-      `SELECT l.id, l.name, l.building, l.gate_directions, l.entrance_photo_url, l.early_entry_minutes, p.name AS property,
-              (SELECT json_agg(json_build_object('kind', cp.kind, 'capacity', cp.capacity) ORDER BY cp.kind) FROM capacity_pool cp WHERE cp.lot_id = l.id) AS pools
-         FROM lot l JOIN property p ON p.id = l.property_id ORDER BY l.name`);
-    return rows.map((l) => ({
-      id: l.id, name: l.name, property: l.property, building: l.building, gateDirections: l.gate_directions,
-      entrancePhotoUrl: l.entrance_photo_url, earlyEntryMinutes: l.early_entry_minutes, pools: l.pools ?? [],
-    }));
+    return this.locations.list();
   }
 
   /** The driver's bookings: upcoming first, then the most recent past ones. */

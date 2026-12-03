@@ -1,4 +1,5 @@
 import { candidatePools, peakOccupancy } from "./capacity.js";
+import { paymentPathAt, withinOpeningHours } from "./site.js";
 import type { ReservationStore } from "./store.js";
 import type { PoolKind, TimeWindow } from "./types.js";
 
@@ -32,7 +33,11 @@ export type AvailabilityResult =
       readonly balanceBeforeKobo: bigint | null;
       readonly balanceAfterKobo: bigint | null;
     }
-  | { readonly ok: false; readonly reason: "USER_NOT_FOUND" | "NOT_ELIGIBLE" | "NO_TARIFF" | "INVALID_WINDOW" };
+  | {
+      readonly ok: false;
+      readonly reason: "USER_NOT_FOUND" | "NOT_ELIGIBLE" | "NO_TARIFF" | "INVALID_WINDOW"
+        | "LOCATION_NOT_FOUND" | "LOCATION_NOT_BOOKABLE" | "USER_TYPE_NOT_ACCEPTED" | "OUTSIDE_OPENING_HOURS";
+    };
 
 /**
  * What this driver could book for this window, and what it would cost. A read:
@@ -42,12 +47,18 @@ export async function checkAvailability(store: ReservationStore, req: Availabili
   return store.transaction(async (tx) => {
     const user = await tx.getUser(req.userId);
     if (!user) return { ok: false, reason: "USER_NOT_FOUND" } as const;
+    const site = await tx.getSite(req.lotId);
+    if (!site) return { ok: false, reason: "LOCATION_NOT_FOUND" } as const;
+    if (site.status !== "live") return { ok: false, reason: "LOCATION_NOT_BOOKABLE" } as const;
+    if (!site.acceptedUserTypes.includes(user.userType)) return { ok: false, reason: "USER_TYPE_NOT_ACCEPTED" } as const;
     const tariff = await tx.tariffInForce(req.lotId, user.userType, req.now);
     if (!tariff) return { ok: false, reason: "NO_TARIFF" } as const;
     if (!Number.isInteger(req.hours) || req.hours < tariff.minHours || req.hours > tariff.maxHours || req.start < req.now) {
       return { ok: false, reason: "INVALID_WINDOW" } as const;
     }
     const window: TimeWindow = { start: req.start, end: new Date(req.start.getTime() + req.hours * HOUR_MS) };
+    if (!withinOpeningHours(site, window)) return { ok: false, reason: "OUTSIDE_OPENING_HOURS" } as const;
+    const path = paymentPathAt(site, user.userType);
     const candidates = candidatePools(user, await tx.listPools(req.lotId), { accessible: req.accessible ?? false });
     if (!candidates.ok) return { ok: false, reason: candidates.reason } as const;
 
@@ -58,7 +69,7 @@ export async function checkAvailability(store: ReservationStore, req: Availabili
       available: Math.max(0, p.capacity - peakOccupancy(claims.filter((c) => c.poolId === p.id), window)),
     }));
     const amount = tariff.hourlyRateKobo * BigInt(req.hours) + tariff.serviceFeeKobo;
-    const wallet = user.walletEnabled ? await tx.walletBalanceKobo(user.id) : null;
+    const wallet = path === "wallet" ? await tx.walletBalanceKobo(user.id) : null;
     return {
       ok: true,
       window,
@@ -67,7 +78,7 @@ export async function checkAvailability(store: ReservationStore, req: Availabili
       rateKobo: tariff.hourlyRateKobo,
       serviceFeeKobo: tariff.serviceFeeKobo,
       amountKobo: amount,
-      paymentPath: user.walletEnabled ? "wallet" : "checkout",
+      paymentPath: path,
       minHours: tariff.minHours,
       maxHours: tariff.maxHours,
       balanceBeforeKobo: wallet,

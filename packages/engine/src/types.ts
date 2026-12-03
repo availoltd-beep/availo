@@ -16,11 +16,32 @@ export interface UserSnapshot {
   readonly verificationState: VerificationState;
   /** US-046: the decision only — never the evidence behind it (NFR-PRI-02). */
   readonly accessibleEligible: boolean;
-  /**
-   * The payment path this driver uses (US-016, US-134): a prepaid wallet, or pay at checkout.
-   * Configuration (user_type_rule today, the site's location profile from sprint 3), never a code branch.
-   */
-  readonly walletEnabled: boolean;
+}
+
+export type LocationStatus = "draft" | "live" | "paused";
+
+/** Opening hours for one weekday in the location's local time, minutes from midnight (US-011). 0 = Sunday. */
+export interface OpeningHours {
+  readonly weekday: number;
+  readonly opensMin: number;
+  readonly closesMin: number;
+}
+
+/**
+ * The rules a location applies, from its location profile (US-137). The payment path
+ * is decided here per site, never by a code branch: the same driver pays from a
+ * wallet at a university and at checkout at an open-field site.
+ */
+export interface SiteSnapshot {
+  readonly lotId: string;
+  readonly status: LocationStatus;
+  readonly profile: string;
+  readonly acceptedUserTypes: readonly UserType[];
+  readonly walletUserTypes: readonly UserType[];
+  /** No rows: open at all times. */
+  readonly hours: readonly OpeningHours[];
+  /** Fixed offset of the location's time zone. Africa/Lagos is UTC+1 all year. */
+  readonly utcOffsetMinutes: number;
 }
 
 export interface PoolSnapshot {
@@ -74,6 +95,10 @@ export interface WalletBalances {
 export type RejectReason =
   | "USER_NOT_FOUND"
   | "USER_NOT_BOOKABLE" // suspended or not yet verified (US-005, US-007)
+  | "LOCATION_NOT_FOUND"
+  | "LOCATION_NOT_BOOKABLE" // draft or paused (US-137)
+  | "USER_TYPE_NOT_ACCEPTED" // this location's profile does not take this kind of driver (US-137)
+  | "OUTSIDE_OPENING_HOURS" // US-011
   | "VEHICLE_NOT_REGISTERED" // US-003
   | "WALLET_PATH_NOT_AVAILABLE" // this driver pays at checkout, not from a wallet (US-134)
   | "CHECKOUT_PATH_NOT_AVAILABLE" // this driver pays from a wallet (US-016)

@@ -41,7 +41,7 @@ describe("candidatePools (US-133, US-024, US-047)", () => {
     { id: "camp", lotId: "L", kind: "campus", capacity: 12 },
   ];
   const user = (userType: UserSnapshot["userType"], accessibleEligible = false): UserSnapshot => ({
-    id: "u", userType, verificationState: "verified", accessibleEligible, walletEnabled: userType !== "guest",
+    id: "u", userType, verificationState: "verified", accessibleEligible,
   });
   const kinds = (r: ReturnType<typeof candidatePools>) => (r.ok ? r.pools.map((p) => p.kind) : r.reason);
 
