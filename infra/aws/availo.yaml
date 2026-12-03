@@ -15,7 +15,7 @@ Parameters:
     Description: The domain the driver, gate and console apps live under.
   GitHubRepository:
     Type: String
-    Default: ayendeconsulting-debug/availo
+    Default: availoltd-beep/availo
     Description: owner/repo allowed to deploy, from its "production" environment only.
   CreateGitHubOidcProvider:
     Type: String
