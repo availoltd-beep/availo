@@ -1,0 +1,36 @@
+name: cloudflare-setup
+
+# Creates the Pages projects for the driver, gate and console apps, their subdomains, the
+# api record and Full (strict) TLS. Safe to run again. See infra/cloudflare/setup.mjs.
+on:
+  workflow_dispatch:
+    inputs:
+      api_target:
+        description: Load balancer DNS name (AWS stack output LoadBalancerDnsName). Leave empty to skip the api record.
+        required: false
+      acm_validation_name:
+        description: AWS certificate validation record NAME (from the ACM console), while the stack waits for it.
+        required: false
+      acm_validation_value:
+        description: AWS certificate validation record VALUE.
+        required: false
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node infra/cloudflare/setup.mjs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          DOMAIN: availasolutions.com
+          API_TARGET: ${{ inputs.api_target }}
+          ACM_VALIDATION_NAME: ${{ inputs.acm_validation_name }}
+          ACM_VALIDATION_VALUE: ${{ inputs.acm_validation_value }}

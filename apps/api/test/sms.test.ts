@@ -180,6 +180,10 @@ describe("Delivery records over HTTP", () => {
     expect(after.status).toBe("rejected");
   });
 
+  it("answers the load balancer's health check", async () => {
+    expect((await request(app.getHttpServer()).get("/health").expect(200)).body).toEqual({ status: "ok" });
+  });
+
   it("acknowledges reports for unknown messages and inbound messages without acting on them", async () => {
     expect((await report({ message_id: "nope", status: "Delivered" }).expect(200)).body.matched).toBe(false);
     expect((await report({ id: "x", status: "Received" }).expect(200)).body.matched).toBe(false);

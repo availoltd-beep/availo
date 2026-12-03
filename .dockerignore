@@ -1,0 +1,15 @@
+**/node_modules
+**/dist
+.git
+.github
+e2e
+e2e-screens
+test-results
+playwright-report
+apps/web
+apps/gate
+apps/console
+apps/demo
+infra
+docs
+**/*.test.ts

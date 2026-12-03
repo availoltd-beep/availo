@@ -5,6 +5,7 @@ import { DbModule, PG_POOL } from "./common/db.js";
 import { DevSmsSender, RecordingSmsSender, SMS_SENDER, type SmsSender } from "./sms/sms.js";
 import { TermiiSmsSender } from "./sms/termii.js";
 import { SmsWebhooksController } from "./sms/sms-webhook.controller.js";
+import { HealthController } from "./health/health.controller.js";
 import { AuthController } from "./auth/auth.controller.js";
 import { AuthGuard } from "./auth/auth.guard.js";
 import { OtpService } from "./auth/otp.service.js";
@@ -42,7 +43,7 @@ export class AppModule {
       module: AppModule,
       imports: [DbModule],
       global: true,
-      controllers: [AuthController, RegistrationController, ReservationsController, PassesController, GateController, DriverController, PaymentsController, WebhooksController, LocationsController, AdminAuthController, AdminController, SmsWebhooksController],
+      controllers: [AuthController, RegistrationController, ReservationsController, PassesController, GateController, DriverController, PaymentsController, WebhooksController, LocationsController, AdminAuthController, AdminController, SmsWebhooksController, HealthController],
       providers: [
         { provide: APP_CONFIG, useValue: config },
         { provide: CLOCK, useValue: overrides.clock ?? systemClock },

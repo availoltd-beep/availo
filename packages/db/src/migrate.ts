@@ -7,6 +7,16 @@ const MIGRATIONS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url))
 
 /** Applies every pending migration in filename order, each in its own transaction. */
 export async function migrate(client: pg.ClientBase): Promise<string[]> {
+  // Every API instance migrates on start; the lock makes concurrent starts take turns.
+  await client.query("SELECT pg_advisory_lock(727001)");
+  try {
+    return await migrateLocked(client);
+  } finally {
+    await client.query("SELECT pg_advisory_unlock(727001)");
+  }
+}
+
+async function migrateLocked(client: pg.ClientBase): Promise<string[]> {
   await client.query(`CREATE TABLE IF NOT EXISTS schema_migration (
     name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`);
   const applied = new Set(
