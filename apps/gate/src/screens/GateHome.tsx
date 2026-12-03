@@ -57,8 +57,8 @@ export function GateHome() {
           <Icon name="scan" size={56} color="currentColor" strokeWidth={2.2} />Scan pass
         </button>
         <div className="av-btn-grid">
-          <button type="button" className="av-btn outline" style={{ minHeight: 64, fontSize: 20 }} onClick={() => navigate("/pin")} disabled={!cache}><Icon name="keypad" />Enter PIN</button>
-          <button type="button" className="av-btn outline" style={{ minHeight: 64, fontSize: 20 }} onClick={() => navigate("/plate")} disabled={!cache}><Icon name="search" />Search plate</button>
+          <button type="button" className="av-btn outline" style={{ minHeight: 64, fontSize: 17 }} onClick={() => navigate("/pin")} disabled={!cache}><Icon name="keypad" />Enter PIN</button>
+          <button type="button" className="av-btn outline" style={{ minHeight: 64, fontSize: 17 }} onClick={() => navigate("/plate")} disabled={!cache}><Icon name="search" />Search plate</button>
         </div>
         {overstaying.length || g.pending || g.flagged.length ? (
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>

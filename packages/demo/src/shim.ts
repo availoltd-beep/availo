@@ -5,12 +5,12 @@
  */
 interface Host {
   handle(req: { method: string; path: string; headers: Record<string, string>; body?: unknown }): Promise<{ status: number; body?: unknown }>;
-  offline(app: "driver" | "gate"): boolean;
+  offline(app: "driver" | "gate" | "console"): boolean;
   subscribe(fn: () => void): void;
   currentQr(): string | null;
 }
 
-export function installDemo(app: "driver" | "gate", apiBase: string): boolean {
+export function installDemo(app: "driver" | "gate" | "console", apiBase: string): boolean {
   let host: Host | undefined;
   try { host = (window.parent as unknown as { __availoDemo?: Host }).__availoDemo; } catch { host = undefined; }
   if (!host || window.parent === window) {

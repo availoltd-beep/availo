@@ -1,0 +1,62 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { Icon } from "@availo/ui";
+import { api, session } from "./api.js";
+import { go, navigate, usePath } from "./router.js";
+import { SignIn } from "./screens/SignIn.js";
+import { Locations } from "./screens/Locations.js";
+import { NewLocation } from "./screens/NewLocation.js";
+import { LocationScreen } from "./screens/Location.js";
+
+export interface Admin { id: string; name: string; role: string }
+
+/** US-139: the operations console. Locations is its first module; the rest arrive in sprint 6. */
+export function App() {
+  const path = usePath();
+  const [admin, setAdmin] = useState<Admin | null>(null);
+  const [checked, setChecked] = useState(false);
+
+  useEffect(() => {
+    const out = () => { setAdmin(null); navigate("/", true); };
+    window.addEventListener("avc:signed-out", out);
+    return () => window.removeEventListener("avc:signed-out", out);
+  }, []);
+  useEffect(() => {
+    if (!session.token) { setChecked(true); return; }
+    api<Admin>("GET", "/admin/me").then(setAdmin).catch(() => session.clear()).finally(() => setChecked(true));
+  }, []);
+
+  if (!checked) return null;
+  if (!admin) return <SignIn onSignedIn={(a) => { setAdmin(a); navigate("/locations", true); }} />;
+
+  const loc = /^\/locations\/([0-9a-f-]{36})$/.exec(path);
+  let screen: ReactNode;
+  if (loc) screen = <LocationScreen key={loc[1]} id={loc[1]!} />;
+  else if (path === "/locations/new") screen = <NewLocation />;
+  else { if (path !== "/locations") queueMicrotask(() => navigate("/locations", true)); screen = <Locations />; }
+
+  return (
+    <div className="cx">
+      <aside className="cx-side">
+        <div className="cx-brand"><div className="av-mark" aria-hidden="true">A</div><div><b>Availo</b><small>Operations console</small></div></div>
+        <nav className="cx-nav" aria-label="Console">
+          <a href="/locations" onClick={go("/locations")} aria-current={path.startsWith("/locations") ? "page" : undefined}><Icon name="building" size={18} />Locations</a>
+          <span><Icon name="account" size={18} />Accounts<em className="later">Sprint 6</em></span>
+          <span><Icon name="alert" size={18} />Incidents<em className="later">Sprint 6</em></span>
+          <span><Icon name="receipt" size={18} />Reports<em className="later">Sprint 7</em></span>
+        </nav>
+        <div className="cx-who">
+          <span>{admin.name}</span>
+          <button type="button" onClick={() => { session.clear(); setAdmin(null); navigate("/", true); }}>Sign out</button>
+        </div>
+      </aside>
+      <main className="cx-main">{screen}</main>
+    </div>
+  );
+}
+
+/** A short confirmation in the corner after a save. */
+export function useToast(): [ReactNode, (msg: string) => void] {
+  const [msg, setMsg] = useState<string | null>(null);
+  useEffect(() => { if (!msg) return; const t = setTimeout(() => setMsg(null), 2600); return () => clearTimeout(t); }, [msg]);
+  return [msg ? <div className="cx-toast" role="status">{msg}</div> : null, setMsg];
+}

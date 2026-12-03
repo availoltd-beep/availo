@@ -69,7 +69,7 @@ export const SEED = {
   ],
   /** Signs in to the console (US-139). */
   admins: [
-    { name: "Operations Admin", mobile: "+2348030000099", role: "platform_admin" },
+    { name: "Operations Admin", mobile: "+2348030000090", role: "platform_admin" },
   ],
 } as const;
 

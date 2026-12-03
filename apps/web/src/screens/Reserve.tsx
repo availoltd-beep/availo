@@ -140,7 +140,7 @@ export function Reserve() {
         <div className="av-card">
           <div className="av-row"><span style={{ color: "var(--ink)", fontWeight: 700 }}>{days[dayIdx]!.label} · {String(hour).padStart(2, "0")}:00–{String(endHour % 24).padStart(2, "0")}:00{endHour >= 24 ? " (next day)" : ""}</span><span /></div>
           {quote && pool ? (
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 8 }}>
               <Bays total={pool.capacity} free={pool.available} small accessible={pool.kind === "accessible"} />
               <span style={{ fontSize: 14, color: "var(--muted)" }}>
                 {pool.available} {POOL_LABEL[pool.kind]} {pool.available === 1 ? "bay" : "bays"} free for these hours
