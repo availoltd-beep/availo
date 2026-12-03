@@ -189,3 +189,19 @@ describe("Delivery records over HTTP", () => {
     expect((await report({ id: "x", status: "Received" }).expect(200)).body.matched).toBe(false);
   });
 });
+
+describe("Error reports", () => {
+  it("strip bodies, query strings, auth and signature headers and user data before sending", async () => {
+    const { scrub } = await import("../src/common/sentry.js");
+    const e = scrub({
+      type: undefined,
+      request: { data: { code: "123456" }, query_string: "pin=1", cookies: { a: "b" }, headers: { Authorization: "Bearer x", "x-termii-signature": "s", "user-agent": "ua" } },
+      user: { id: "u" },
+    } as never) as { request: Record<string, unknown> & { headers: Record<string, string> }; user?: unknown };
+    expect(e.request.data).toBeUndefined();
+    expect(e.request.query_string).toBeUndefined();
+    expect(e.request.cookies).toBeUndefined();
+    expect(e.request.headers).toEqual({ "user-agent": "ua" });
+    expect(e.user).toBeUndefined();
+  });
+});
