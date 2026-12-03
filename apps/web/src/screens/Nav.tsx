@@ -2,10 +2,10 @@ import { BottomNav } from "@availo/ui";
 import { useMe } from "../hooks.js";
 import { go } from "../router.js";
 
-/** The third tab is the wallet for wallet drivers and payment history for drivers who pay at checkout (US-019). */
+/** The third tab is the wallet for drivers who hold one and payment history for everyone else (US-019). */
 export function DriverNav({ current }: { current: "home" | "bookings" | "wallet" | "account" }) {
   const me = useMe();
-  const checkout = me.data?.paymentPath === "checkout";
+  const checkout = me.data ? !me.data.hasWallet : false;
   return (
     <BottomNav current={current} items={[
       { key: "home", label: "Home", icon: "home", href: "/home", onClick: go("/home") },

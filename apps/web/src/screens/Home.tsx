@@ -1,14 +1,18 @@
 import { useEffect, useState } from "react";
 import { BrandBar, Chip, Icon, Pool, Shell, displayPlate, naira, watDay, watTime } from "@availo/ui";
 import { api, OfflineError, type Availability, type Booking } from "../api.js";
-import { useCached, useLot, useMe } from "../hooks.js";
+import { paysByWallet, useCached, useLot, useMe } from "../hooks.js";
 import { local } from "../local.js";
 import { go } from "../router.js";
 import { DriverNav } from "./Nav.js";
 
 const POOL_NAMES: Record<string, string> = { campus: "Campus bays", open: "Open bays", accessible: "Accessible bays" };
 
-/** D3 · Home: balance always visible (US-019), capacity the driver can book now (US-022), next booking. */
+/**
+ * D3 · Home for the chosen location (US-137): where, today's hours, the capacity this
+ * driver can book now (US-022), the wallet where this location is paid from it (US-019),
+ * and the next booking at any location.
+ */
 export function Home() {
   const me = useMe();
   const lot = useLot();
@@ -17,7 +21,7 @@ export function Home() {
   const [nowOffline, setNowOffline] = useState(false);
 
   useEffect(() => {
-    if (!lot.data) return;
+    if (!lot.data || lot.data.status !== "live" || !lot.data.openNow) { setNow(null); return; }
     const start = new Date(Math.ceil((Date.now() + 60_000) / 60_000) * 60_000).toISOString();
     api<Availability>("GET", `/lots/${lot.data.id}/availability?start=${encodeURIComponent(start)}&hours=1`)
       .then((a) => { setNow(a); setNowOffline(false); })
@@ -34,7 +38,17 @@ export function Home() {
       <BrandBar right={offline ? <Chip tone="status" icon="offline">Offline</Chip> : undefined} />
       <main className="av-main tight">
         <div className="av-greeting">{greeting()}{first ? `, ${first}` : ""}</div>
-        {me.data?.walletBalanceKobo !== null && me.data?.walletBalanceKobo !== undefined ? (
+        <div className="av-loc-bar">
+          <div className="where">
+            <span style={{ display: "flex", color: "var(--muted)" }}><Icon name="pin-map" /></span>
+            <span style={{ minWidth: 0 }}>
+              <strong>{lot.data?.name ?? "Choose a location"}</strong>
+              <small>{lot.data ? `${lot.data.area ? lot.data.area + " · " : ""}${lot.data.todayHours ?? "Closed today"}` : ""}</small>
+            </span>
+          </div>
+          <a href="/locations" onClick={go("/locations")} style={{ fontWeight: 700, fontSize: 14, whiteSpace: "nowrap" }}>Change</a>
+        </div>
+        {paysByWallet(lot.data, me.data) && me.data?.walletBalanceKobo != null ? (
           <div className="av-wallet">
             <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
               <div className="av-kicker kicker">Wallet</div>
@@ -46,25 +60,26 @@ export function Home() {
         <section className="av-card roomy" aria-labelledby="lot-name">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
             <div>
-              <h2 id="lot-name" className="av-h2">{lot.data?.name ?? "UNILAG Pilot Lot"}</h2>
+              <h2 id="lot-name" className="av-h2">Spaces now</h2>
               {lot.data?.building ? <div className="av-hint" style={{ fontSize: 14, marginTop: 2 }}>{lot.data.building}</div> : null}
             </div>
-            <Chip>Now</Chip>
+            <Chip>{lot.data?.openNow ? "Open" : "Closed"}</Chip>
           </div>
-          {now ? now.pools.map((p) => (
+          {lot.data?.status === "paused" ? <div className="av-banner warn" role="status">This location is not taking bookings right now. Your existing passes still work.</div>
+            : now ? now.pools.map((p) => (
             <Pool key={p.kind} name={POOL_NAMES[p.kind] ?? p.kind} total={p.capacity} free={p.available} accessible={p.kind === "accessible"} />
-          )) : <p className="av-note">{nowOffline ? "Live availability needs a connection." : "Checking availability…"}</p>}
+          )) : <p className="av-note">{nowOffline ? "Live availability needs a connection." : lot.data && !lot.data.openNow ? "Closed now. You can still book for when it opens." : "Checking availability…"}</p>}
           {accessible && !now?.pools.some((p) => p.kind === "accessible") ? (
             <div className="av-hint">{accessible.capacity} accessible bays are held for drivers verified for accessible parking.</div>
           ) : null}
         </section>
-        <a className="av-btn" href="/reserve" onClick={go("/reserve")}><Icon name="car" color="currentColor" />Reserve parking</a>
+        {lot.data?.status === "paused" ? null : <a className="av-btn" href="/reserve" onClick={go("/reserve")}><Icon name="car" color="currentColor" />Reserve here</a>}
         {next ? (
           <a className="av-item" href={`/pass/${next.id}`} onClick={go(`/pass/${next.id}`)}>
             <span style={{ display: "flex", color: "var(--muted)" }}><Icon name="calendar" /></span>
             <span className="main">
               <strong>{watDay(next.window.start)} · {watTime(next.window.start)}–{watTime(next.window.end)}</strong>
-              <small>{next.pool === "campus" ? "Campus bay" : next.pool === "open" ? "Open bay" : "Accessible bay"} · {displayPlate(next.plate)}</small>
+              <small>{next.lot.name} · {displayPlate(next.plate)}</small>
             </span>
             <span style={{ fontSize: 14, fontWeight: 600 }}>View pass</span>
             <Icon name="forward" size={18} />

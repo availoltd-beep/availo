@@ -12,7 +12,7 @@ export function Code() {
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(60);
   useEffect(() => {
-    if (!f.e164) navigate("/", true);
+    if (!f.e164) navigate("/signin", true);
     const t = setInterval(() => setWait((w) => Math.max(0, w - 1)), 1000);
     return () => clearInterval(t);
   }, [f.e164]);
@@ -52,7 +52,7 @@ export function Code() {
 
   return (
     <Shell>
-      <BackBar title="Enter your code" onBack={() => navigate("/")} />
+      <BackBar title="Enter your code" onBack={() => navigate("/signin")} />
       <form className="av-main" onSubmit={verify} noValidate>
         <p className="av-note" style={{ fontSize: 15, color: "var(--ink)" }}>We sent a 6-digit code to <strong>{f.e164 ? displayPhone(f.e164) : ""}</strong>. It expires in 5 minutes.</p>
         <Field label="Code" big inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="••••••"

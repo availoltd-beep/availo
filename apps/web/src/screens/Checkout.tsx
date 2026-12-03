@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BackBar, Icon, Row, Shell, displayPlate, naira, watDay, watTime } from "@availo/ui";
 import { api, ApiError, OfflineError, type Checkout as C } from "../api.js";
-import { useLot, useMe } from "../hooks.js";
+import { useLocations, useMe } from "../hooks.js";
 import { navigate } from "../router.js";
 
 const POOL: Record<string, string> = { open: "Open bay", campus: "Campus bay", accessible: "Accessible bay" };
@@ -16,7 +16,7 @@ const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${St
  * provider; the outcome is never taken from the redirect itself.
  */
 export function Checkout({ holdId, returning }: { holdId: string; returning?: boolean }) {
-  const lot = useLot();
+  const locations = useLocations();
   const me = useMe();
   const [c, setC] = useState<C | null>(null);
   const [left, setLeft] = useState(0);
@@ -92,7 +92,7 @@ export function Checkout({ holdId, returning }: { holdId: string; returning?: bo
         {c && !checking ? <Outcome c={c} expired={c.state === "held" && left === 0} /> : null}
         {c ? (
           <div className="av-card">
-            <Row label="Where" value={`${lot.data?.name ?? "Pilot lot"} · ${POOL[c.pool] ?? c.pool}`} />
+            <Row label="Where" value={`${locations.data?.find((l) => l.id === c.lotId)?.name ?? "Your location"} · ${POOL[c.pool] ?? c.pool}`} />
             <Row label="When" value={`${watDay(c.window.start)} · ${watTime(c.window.start)}–${watTime(c.window.end)}`} />
             {plate ? <Row label="Vehicle" value={displayPlate(plate)} /> : null}
             <div className="av-rule" />

@@ -3,7 +3,7 @@ import { Button, Icon, Row, Shell, ResultBanner, displayPlate, watTime, type Res
 import type { NextAction } from "@availo/gate-client";
 import { useGate } from "../gate.js";
 import { navigate } from "../router.js";
-import { GateBar } from "./common.js";
+import { GateBar, ZoneDirection } from "./common.js";
 
 type Look = { tone: ResultTone; label: string; icon: "check" | "clock" | "x" | "alert" | "exit" };
 const LOOK: Record<string, Look> = {
@@ -84,9 +84,10 @@ export function Result() {
             <div className="av-card">
               <Row label="Driver" value={pass.driverName} />
               <Row label="Booked" value={`${watTime(pass.start)}–${watTime(pass.end)}`} />
-              <Row label="Lot" value={g.device.client.current?.lotName ?? ""} />
+              <Row label="Location" value={g.device.client.current?.location?.name ?? g.device.client.current?.lotName ?? ""} />
             </div>
             {pass.accessible ? <div className="av-access-banner"><Icon name="access" size={28} />Accessible bay</div> : null}
+            {v.actions.includes("record_entry") ? <ZoneDirection accessible={pass.accessible} /> : null}
           </>
         ) : null}
         {error ? <div className="av-banner bad" role="alert">{error}</div> : null}

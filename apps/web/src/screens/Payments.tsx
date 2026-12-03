@@ -72,7 +72,7 @@ export function Payments() {
         </div>
         {error ? <div className="av-banner bad" role="alert">{error}</div> : null}
       </main>
-      <DriverNav current={me.data?.paymentPath === "checkout" ? "wallet" : "account"} />
+      <DriverNav current={me.data && !me.data.hasWallet ? "wallet" : "account"} />
     </Shell>
   );
 }

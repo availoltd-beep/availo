@@ -3,7 +3,7 @@ import QRCode from "qrcode";
 import { BrandBar, Chip, Icon, Shell, displayPlate, watDay, watTime } from "@availo/ui";
 import { fromBase64Url, qrText, STEP_SECONDS } from "@availo/pass";
 import { api, OfflineError, type PassView } from "../api.js";
-import { useLot } from "../hooks.js";
+import { useLocations } from "../hooks.js";
 import { local } from "../local.js";
 import { go, navigate } from "../router.js";
 
@@ -17,7 +17,7 @@ export function Pass({ reservationId }: { reservationId: string }) {
   const [offline, setOffline] = useState(false);
   const [error, setError] = useState<string>();
   const [svg, setSvg] = useState("");
-  const lot = useLot();
+  const locations = useLocations();
 
   useEffect(() => {
     api<PassView>("GET", `/reservations/${reservationId}/pass`)
@@ -83,10 +83,29 @@ export function Pass({ reservationId }: { reservationId: string }) {
         </section>
         <div className="av-inline-note"><span style={{ display: "flex" }}><Icon name="offline" size={20} /></span>Show this at the gate. It works without signal.</div>
         {pass.earlyEntryMinutes > 0 ? <p className="av-note">You can enter from {early(pass.earlyEntryMinutes)} before your start. Your time still ends at {watTime(pass.window.end)}.</p> : null}
-        {lot.data?.gateDirections || lot.data?.entrancePhotoUrl ? (
-          <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-            {lot.data.entrancePhotoUrl ? <img src={lot.data.entrancePhotoUrl} alt="The gate entrance" className="av-photo" style={{ objectFit: "cover" }} /> : null}
-            {lot.data.gateDirections ? <div style={{ fontSize: 14, lineHeight: 1.4 }}><strong>Entrance:</strong> {lot.data.gateDirections}</div> : null}
+        <div className="av-loc-bar">
+          <div className="where">
+            <span style={{ display: "flex", color: "var(--muted)" }}><Icon name="pin-map" /></span>
+            <span style={{ minWidth: 0 }}><strong>{pass.location?.name ?? pass.lot.name}</strong>{pass.location?.area ? <small>{pass.location.area}</small> : null}</span>
+          </div>
+        </div>
+        {(() => {
+          const photo = locations.data?.find((l) => l.id === pass.lot.id)?.entrancePhotoUrl;
+          const directions = pass.location?.gateDirections;
+          return directions || photo ? (
+            <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+              {photo ? <img src={photo} alt="The gate entrance" className="av-photo" style={{ objectFit: "cover" }} /> : null}
+              {directions ? <div style={{ fontSize: 14, lineHeight: 1.4 }}><strong>Entrance:</strong> {directions}</div> : null}
+            </div>
+          ) : null;
+        })()}
+        {pass.location?.zones.length ? (
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <div className="av-kicker">{pass.location.zones.length === 1 ? "Your zone" : "Park in one of these zones"}</div>
+            {pass.location.zones.map((z) => (
+              <div key={z.code} className={`av-zone${z.serves === "accessible" ? " access" : ""}`}><b>{z.code}</b><span><strong>{z.label}</strong>{z.direction ? <><br />{z.direction}</> : null}</span></div>
+            ))}
+            <p className="av-note" style={{ fontSize: 13 }}>The attendant at the gate will confirm where to park.</p>
           </div>
         ) : null}
         <div className="av-spacer" />

@@ -1,20 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { BackBar, Bays, Icon, Row, Shell, naira } from "@availo/ui";
 import { api, ApiError, OfflineError, type Availability, type Booking } from "../api.js";
-import { useLot, useMe } from "../hooks.js";
+import { openHours, useLot, useMe } from "../hooks.js";
 import { go, navigate } from "../router.js";
 import { startCheckout } from "./Checkout.js";
 
 const POOL_LABEL: Record<string, string> = { campus: "campus", open: "open", accessible: "accessible" };
-const FIRST_HOUR = 6;
-const LAST_START = 21;
-
 /** Lagos is UTC+1 all year (no daylight saving), so a WAT wall-clock time maps to one fixed offset. */
-function watDate(daysAhead: number): { y: number; m: number; d: number; label: string } {
+function watDate(daysAhead: number): { y: number; m: number; d: number; weekday: number; label: string } {
   const lagos = new Date(Date.now() + 3_600_000 + daysAhead * 86_400_000);
   const y = lagos.getUTCFullYear(), m = lagos.getUTCMonth() + 1, d = lagos.getUTCDate();
   const label = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric" }).format(lagos);
-  return { y, m, d, label };
+  return { y, m, d, weekday: lagos.getUTCDay(), label };
 }
 const iso = (day: { y: number; m: number; d: number }, hour: number) =>
   `${day.y}-${String(day.m).padStart(2, "0")}-${String(day.d).padStart(2, "0")}T${String(hour).padStart(2, "0")}:00:00+01:00`;
@@ -24,25 +21,38 @@ const iso = (day: { y: number; m: number; d: number }, hour: number) =>
  * the cost at the rate in force, the wallet before and after, and the terms,
  * before anything is confirmed. Capacity and payment commit together: from the
  * wallet at once, or at checkout behind a hold (US-134, US-135).
- * Opening hours per lot (US-011) are not modelled yet; start times run 06:00–21:00.
+ * Start times follow the chosen location's opening hours (US-011); the server checks them again.
  */
 export function Reserve() {
   const me = useMe();
   const lot = useLot();
   const days = useMemo(() => [0, 1, 2, 3].map(watDate), []);
   const nowWatHour = new Date(Date.now() + 3_600_000).getUTCHours();
+  // Each day's possible start hours at this location: from opening to an hour before closing, and not in the past.
+  const startsFor = (i: number): number[] => {
+    const h = lot.data ? openHours(lot.data, days[i]!.weekday) : { from: 6, to: 22 };
+    if (!h) return [];
+    const first = i === 0 ? Math.max(h.from, nowWatHour + 1) : h.from;
+    return Array.from({ length: Math.max(0, h.to - first) }, (_, k) => first + k);
+  };
   // The choice survives a detour to top up (US-021: return to the booking afterwards), for this tab only.
   const saved = useMemo(() => { try { return JSON.parse(sessionStorage.getItem("av.reserve") ?? "null") as { dayIdx: number; startHour: number; hours: number } | null; } catch { return null; } }, []);
-  const [dayIdx, setDayIdx] = useState(saved?.dayIdx ?? (nowWatHour >= LAST_START ? 1 : 0));
-  const firstStart = dayIdx === 0 ? Math.max(FIRST_HOUR, nowWatHour + 1) : FIRST_HOUR;
-  const [startHour, setStartHour] = useState(saved?.startHour ?? Math.max(9, firstStart));
-  const [hours, setHours] = useState(saved?.hours ?? 3);
-  useEffect(() => { try { sessionStorage.setItem("av.reserve", JSON.stringify({ dayIdx, startHour, hours })); } catch { /* ignore */ } }, [dayIdx, startHour, hours]);
+  const [dayChoice, setDayIdx] = useState<number | null>(saved?.dayIdx ?? null);
+  const firstOpenDay = [0, 1, 2, 3].find((i) => startsFor(i).length > 0) ?? 0;
+  const dayIdx = dayChoice !== null && startsFor(dayChoice).length > 0 ? dayChoice : firstOpenDay;
+  const starts = startsFor(dayIdx);
+  const [startHour, setStartHour] = useState(saved?.startHour ?? 9);
+  const [wantHours, setHours] = useState(saved?.hours ?? 3);
   const [quote, setQuote] = useState<Availability | null>(null);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [key] = useState(() => crypto.randomUUID());
-  const hour = Math.max(startHour, firstStart);
+  const hour = starts.includes(startHour) ? startHour : (starts.find((h) => h >= 9) ?? starts[0] ?? 9);
+  // A booking must end by closing time, unless the location is open round the clock.
+  const close = lot.data ? openHours(lot.data, days[dayIdx]!.weekday)?.to ?? 24 : 24;
+  const room = close >= 24 ? 99 : close - hour;
+  const hours = Math.max(1, Math.min(wantHours, room));
+  useEffect(() => { try { sessionStorage.setItem("av.reserve", JSON.stringify({ dayIdx, startHour: hour, hours })); } catch { /* ignore */ } }, [dayIdx, hour, hours]);
   const start = iso(days[dayIdx]!, hour);
 
   useEffect(() => {
@@ -94,14 +104,15 @@ export function Reserve() {
       <main className="av-main">
         <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, fontWeight: 600 }}>
           <span style={{ display: "flex", color: "var(--muted)" }}><Icon name="pin-map" size={18} /></span>
-          {lot.data?.name ?? "UNILAG Pilot Lot"}{pool ? ` · ${POOL_LABEL[pool.kind]} bay` : ""}
+          {lot.data?.name ?? ""}{pool ? ` · ${POOL_LABEL[pool.kind]} bay` : ""}
         </div>
         <fieldset className="av-fieldset">
           <legend>Day</legend>
           <div className="av-choice-grid" style={{ gridTemplateColumns: "repeat(4, minmax(0, 1fr))" }}>
             {days.map((d, i) => (
-              <button key={d.label} type="button" className="av-choice" aria-pressed={i === dayIdx} onClick={() => setDayIdx(i)} disabled={i === 0 && nowWatHour >= LAST_START}>
+              <button key={d.label} type="button" className="av-choice" aria-pressed={i === dayIdx} onClick={() => setDayIdx(i)} disabled={startsFor(i).length === 0}>
                 <span className="day">{d.label}</span>
+                {startsFor(i).length === 0 ? <span className="sub">Closed</span> : null}
               </button>
             ))}
           </div>
@@ -111,7 +122,7 @@ export function Reserve() {
             <label htmlFor="start" className="av-label">Arrive from</label>
             <div className="av-input big">
               <select id="start" value={hour} onChange={(e) => setStartHour(Number(e.target.value))}>
-                {Array.from({ length: LAST_START - firstStart + 1 }, (_, i) => firstStart + i).map((h) => (
+                {starts.map((h) => (
                   <option key={h} value={h}>{String(h).padStart(2, "0")}:00</option>
                 ))}
               </select>
@@ -122,7 +133,7 @@ export function Reserve() {
             <div className="av-stepper" role="group" aria-labelledby="hlabel">
               <button type="button" aria-label="One hour less" onClick={() => setHours(Math.max(quote?.minHours ?? 1, hours - 1))}><Icon name="minus" size={20} /></button>
               <output aria-live="polite">{hours}</output>
-              <button type="button" aria-label="One hour more" onClick={() => setHours(Math.min(quote?.maxHours ?? 12, hours + 1))}><Icon name="plus" size={20} /></button>
+              <button type="button" aria-label="One hour more" onClick={() => setHours(Math.min(quote?.maxHours ?? 12, room, hours + 1))}><Icon name="plus" size={20} /></button>
             </div>
           </div>
         </div>

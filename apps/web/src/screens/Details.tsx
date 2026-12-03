@@ -21,7 +21,7 @@ export function Details() {
   const [formError, setFormError] = useState<string>();
   const [busy, setBusy] = useState(false);
 
-  if (!f.registrationToken) { navigate("/", true); return null; }
+  if (!f.registrationToken) { navigate("/signin", true); return null; }
   const plateCheck = plate ? normalisePlate(plate) : null;
 
   async function create(e: React.FormEvent) {
@@ -49,7 +49,7 @@ export function Details() {
         setErrors(Object.fromEntries((err.detail.fields as Array<{ path: string; message: string }>).map((x) => [x.path, x.message])));
       } else if (err instanceof ApiError && err.code === "REGISTRATION_EXPIRED") {
         flow.set({ registrationToken: "" });
-        navigate("/", true);
+        navigate("/signin", true);
       } else setFormError(err instanceof OfflineError ? "No connection. Your details are kept; try again when you have signal." : (err as Error).message);
     } finally {
       setBusy(false);
@@ -58,7 +58,7 @@ export function Details() {
 
   return (
     <Shell>
-      <BackBar title="Add your details" onBack={() => navigate("/")} />
+      <BackBar title="Add your details" onBack={() => navigate("/signin")} />
       <form className="av-main" onSubmit={create} noValidate>
         <div className="av-ok-line"><Icon name="check" size={18} color="#1F7A4D" strokeWidth={2.6} />{f.e164} verified</div>
         <Field label="Full name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} error={errors.name} />

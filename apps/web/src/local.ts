@@ -15,15 +15,19 @@ function write(k: string, v: unknown): void {
 export const local = {
   me: () => read<Me>("av.me"),
   saveMe: (m: Me) => write("av.me", m),
-  lot: () => read<Lot>("av.lot"),
-  saveLot: (l: Lot) => write("av.lot", l),
+  /** Every location the driver last saw, for the picker with no signal. */
+  locations: () => read<Lot[]>("av.locations"),
+  saveLocations: (l: Lot[]) => write("av.locations", l),
+  /** The location the driver chose (US-137). Kept across sign-out: it is where they park, not who they are. */
+  chosenId: () => read<string>("av.loc.chosen"),
+  choose: (id: string) => write("av.loc.chosen", id),
   bookings: () => read<Booking[]>("av.bookings") ?? [],
   saveBookings: (b: Booking[]) => write("av.bookings", b),
   pass: (reservationId: string) => read<PassView>(`av.pass.${reservationId}`),
   savePass: (reservationId: string, p: PassView) => write(`av.pass.${reservationId}`, p),
   clear: () => {
     try {
-      for (const k of Object.keys(localStorage)) if (k.startsWith("av.")) localStorage.removeItem(k);
+      for (const k of Object.keys(localStorage)) if (k.startsWith("av.") && !k.startsWith("av.loc")) localStorage.removeItem(k);
     } catch { /* storage unavailable */ }
   },
 };

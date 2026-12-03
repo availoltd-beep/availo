@@ -33,6 +33,17 @@ export function GateHome() {
     <Shell>
       <GateBar />
       <main className="av-main">
+        {cache?.location ? (
+          <div className="av-loc-bar">
+            <div className="where">
+              <span style={{ display: "flex", color: "var(--muted)" }}><Icon name="pin-map" /></span>
+              <span style={{ minWidth: 0 }}><strong>{cache.location.name}</strong><small>{cache.location.profileLabel} · {cache.location.todayHours ?? "Closed today"}</small></span>
+            </div>
+          </div>
+        ) : null}
+        {cache?.location?.status === "paused" ? (
+          <div className="av-banner warn" role="status">This location is paused: no new bookings. Passes already issued still verify as normal.</div>
+        ) : null}
         {!cache ? <div className="av-banner bad" role="alert">No passes on this phone. Connect to download today&apos;s passes.</div> : null}
         {g.needsSignIn ? (
           <div className="av-banner warn" role="status">Sign in again to send records. Checking passes still works. <button type="button" className="av-link" style={{ display: "inline" }} onClick={() => navigate("/signin")}>Sign in</button></div>

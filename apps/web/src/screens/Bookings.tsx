@@ -13,7 +13,7 @@ export function Bookings() {
     <a key={x.id} className="av-item" href={`/pass/${x.id}`} onClick={go(`/pass/${x.id}`)}>
       <span className="main">
         <strong>{watDay(x.window.start)} · {watTime(x.window.start)}–{watTime(x.window.end)}</strong>
-        <small>{x.reference} · {displayPlate(x.plate)} · {naira(x.amountKobo)}</small>
+        <small>{x.lot.name} · {displayPlate(x.plate)} · {naira(x.amountKobo)}</small>
       </span>
       {x.status !== "confirmed" ? <Chip tone="bad">{x.status}</Chip> : x.session === "active" ? <Chip tone="ok">Parked</Chip> : null}
       <Icon name="forward" size={18} />

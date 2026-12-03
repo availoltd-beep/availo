@@ -93,10 +93,22 @@ export async function download(path: string, filename: string): Promise<void> {
 export interface Me {
   id: string; name: string; userType: "staff" | "student" | "guest"; verificationState: string; vehicles: Array<{ id: string; plate: string }>;
   walletBalanceKobo: string | null;
-  /** US-016, US-134: how this driver pays. */
-  paymentPath?: "wallet" | "checkout";
+  /** Whether this account holds a wallet. Which way a booking is paid is decided per location (US-137). */
+  hasWallet: boolean;
 }
-export interface Lot { id: string; name: string; property: string; building: string | null; gateDirections: string | null; entrancePhotoUrl: string | null; earlyEntryMinutes: number; pools: Array<{ kind: string; capacity: number }> }
+export type PoolKind = "campus" | "open" | "accessible";
+export interface Zone { code: string; label: string; serves: PoolKind; bays: number; direction: string | null }
+/** A location as the console set it up (US-137, US-138, US-011). */
+export interface Lot {
+  id: string; slug: string; name: string; property: string; profile: "open_field" | "university" | "hotel" | string; profileLabel: string;
+  status: "live" | "paused" | "draft"; area: string | null; address: string | null; building: string | null;
+  gateDirections: string | null; entrancePhotoUrl: string | null; earlyEntryMinutes: number;
+  acceptedUserTypes: string[]; walletUserTypes: string[];
+  hours: Array<{ weekday: number; day: string; opens: string; closes: string }>; todayHours: string | null; openNow: boolean;
+  zones: Zone[];
+  pools: Array<{ kind: PoolKind; capacity: number; freeNow: number }>;
+  tariff: { hourlyRateKobo: string; serviceFeeKobo: string; minHours: number; maxHours: number } | null;
+}
 export interface Availability {
   window: { start: string; end: string }; available: number;
   pools: Array<{ kind: "campus" | "open" | "accessible"; capacity: number; available: number }>;
@@ -107,6 +119,7 @@ export interface Availability {
 export interface Booking { id: string; reference: string; lot: { id: string; name: string }; pool: string; status: string; plate: string; window: { start: string; end: string }; hours: number; amountKobo: string; passId: string | null; session: string | null; upcoming: boolean }
 export interface PassView {
   passId: string; reference: string; lot: { id: string; name: string }; window: { start: string; end: string }; earlyEntryMinutes: number;
+  location?: { name: string; area: string | null; gateDirections: string | null; zones: Zone[] };
   plate: string; driverName: string; accessible: boolean; pool?: string; pin: string; qr: { signedPart: string; totpSecret: string; stepSeconds: number }; status: string;
 }
 export interface Wallet { balanceKobo: string; entries: Array<{ id: string; type: string; amountKobo: string; reference: string; at: string; balanceAfterKobo: string }> }
