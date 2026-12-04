@@ -5,14 +5,14 @@ Production runs in two places:
 - **Cloudflare Pages** serves the driver, gate and console apps from Cloudflare's edge, including Lagos.
 - **Railway, US East (Virginia)** runs the API and PostgreSQL 16, on the Pro plan, which has backups and point-in-time recovery.
 
-The domain is `availasolutions.com`, with DNS on Cloudflare. The API is a Docker container, so moving it to AWS later is a database copy and a change of settings: the AWS stack is ready in `infra/aws` (see the end of this file).
+The domain is `availosolutions.com`, with DNS on Cloudflare. The API is a Docker container, so moving it to AWS later is a database copy and a change of settings: the AWS stack is ready in `infra/aws` (see the end of this file).
 
 | Host | Serves |
 |---|---|
-| `app.availasolutions.com` | Driver app (`apps/web`) |
-| `gate.availasolutions.com` | Gate app (`apps/gate`), a separate origin from the driver app |
-| `console.availasolutions.com` | Console (`apps/console`) |
-| `api.availasolutions.com` | API, through Cloudflare's proxy to Railway |
+| `app.availosolutions.com` | Driver app (`apps/web`) |
+| `gate.availosolutions.com` | Gate app (`apps/gate`), a separate origin from the driver app |
+| `console.availosolutions.com` | Console (`apps/console`) |
+| `api.availosolutions.com` | API, through Cloudflare's proxy to Railway |
 
 ## What is in the repository
 
@@ -36,9 +36,9 @@ The domain is `availasolutions.com`, with DNS on Cloudflare. The API is a Docker
    |---|---|
    | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` (Railway's private network) |
    | `NODE_ENV` | `production` |
-   | `APP_BASE_URL` | `https://app.availasolutions.com` |
-   | `CORS_ORIGINS` | `https://app.availasolutions.com,https://gate.availasolutions.com,https://console.availasolutions.com` |
-   | `PAYMENT_FALLBACK_EMAIL_DOMAIN` | `availasolutions.com` |
+   | `APP_BASE_URL` | `https://app.availosolutions.com` |
+   | `CORS_ORIGINS` | `https://app.availosolutions.com,https://gate.availosolutions.com,https://console.availosolutions.com` |
+   | `PAYMENT_FALLBACK_EMAIL_DOMAIN` | `availosolutions.com` |
    | `PAYMENT_JOBS` | `on` |
    | `PASS_KEY_ID` | `1` |
    | `JWT_SECRET`, `OTP_PEPPER`, `PASS_SIGNING_KEY`, `PASS_MASTER_KEY` | each a fresh 64-character hex value (`openssl rand -hex 32`). **Keep `PASS_SIGNING_KEY` and `PASS_MASTER_KEY` in a password manager; never change them** |
@@ -50,19 +50,19 @@ The domain is `availasolutions.com`, with DNS on Cloudflare. The API is a Docker
    | `TERMII_BASE_URL` | the base URL on the Termii dashboard |
    | `SENTRY_DSN` | optional |
 
-5. **Domain.** `api` service → Settings → Networking → **Custom domain** `api.availasolutions.com`. Railway shows a **CNAME** and a **TXT** record: add both in Cloudflare exactly as shown, with the CNAME **proxied** (orange cloud). Both are required.
+5. **Domain.** `api` service → Settings → Networking → **Custom domain** `api.availosolutions.com`. Railway shows a **CNAME** and a **TXT** record: add both in Cloudflare exactly as shown, with the CNAME **proxied** (orange cloud). Both are required.
 6. **Cloudflare.** Create the GitHub `production` environment (variable `CLOUDFLARE_ACCOUNT_ID`, secret `CLOUDFLARE_API_TOKEN` with Account › Cloudflare Pages › Edit, Zone › DNS › Edit, Zone › Zone Settings › Edit). Run the `cloudflare-setup` workflow with **ssl_mode = full** (Railway requires Full, not Full (strict)) and `api_target` empty.
-7. **Deploy.** Merge to `main` (or run `deploy` for the apps). Check `https://api.availasolutions.com/health`.
+7. **Deploy.** Merge to `main` (or run `deploy` for the apps). Check `https://api.availosolutions.com/health`.
 8. **First administrator and SCIAN.** With the Railway CLI, in your clone: `railway link`, then
    `railway ssh --service api -- sh -c 'ADMIN_MOBILE=<your mobile> ADMIN_NAME="<your name>" node_modules/.bin/tsx packages/db/src/seed-production.ts'`.
-   Sign in at `console.availasolutions.com`; the first sign-in sets up your authenticator app. Then set SCIAN's hours, bays, zones and rate, and add the gate phone and attendants.
-9. **Providers.** Paystack webhook `https://api.availasolutions.com/webhooks/paystack`. Termii delivery-report webhook `https://api.availasolutions.com/webhooks/termii`.
+   Sign in at `console.availosolutions.com`; the first sign-in sets up your authenticator app. Then set SCIAN's hours, bays, zones and rate, and add the gate phone and attendants.
+9. **Providers.** Paystack webhook `https://api.availosolutions.com/webhooks/paystack`. Termii delivery-report webhook `https://api.availosolutions.com/webhooks/termii`.
 
 ## Afterwards
 
 - Every merge to `main` that passes CI deploys the API (Railway) and the apps (Cloudflare).
 - Changing a secret: edit the variable in Railway; it redeploys.
-- Logs: the `api` service's Deployments → Logs. Railway's health check runs at deploy only, so add an uptime monitor on `https://api.availasolutions.com/health`.
+- Logs: the `api` service's Deployments → Logs. Railway's health check runs at deploy only, so add an uptime monitor on `https://api.availosolutions.com/health`.
 - Lost authenticator: `railway ssh --service api -- node_modules/.bin/tsx apps/api/src/cli/gate-admin.ts admin mfa-reset <mobile> "<reason>"` (audited).
 - Database restore: Postgres service → Backups → restore a snapshot, or **restore to a point in time** (creates a new database service alongside the old one).
 
@@ -70,4 +70,4 @@ The domain is `availasolutions.com`, with DNS on Cloudflare. The API is a Docker
 
 1. Create the stack from `infra/aws/availo.yaml` (us-east-1) and fill its secrets with `infra/aws/put-app-secrets.sh`, with `PASS_SIGNING_KEY` and `PASS_MASTER_KEY` set in the environment to the **same** values as Railway, or every issued pass stops working.
 2. Put the app in maintenance, `pg_dump` the Railway database and `pg_restore` it into RDS.
-3. Run `deploy-aws`, point `api.availasolutions.com` at the load balancer (`cloudflare-setup` with `api_target` and **ssl_mode = strict**), remove the Railway records, and stop the Railway service.
+3. Run `deploy-aws`, point `api.availosolutions.com` at the load balancer (`cloudflare-setup` with `api_target` and **ssl_mode = strict**), remove the Railway records, and stop the Railway service.

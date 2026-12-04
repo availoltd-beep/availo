@@ -92,8 +92,8 @@ describe("Termii delivery reports", () => {
 describe("Configuration", () => {
   const prod = {
     NODE_ENV: "production", DATABASE_URL: "postgres://x", JWT_SECRET: "j".repeat(40), OTP_PEPPER: "p",
-    PASS_SIGNING_KEY: "ab".repeat(32), PASS_MASTER_KEY: "cd".repeat(32), APP_BASE_URL: "https://app.availasolutions.com",
-    PAYSTACK_SECRET_KEY: "sk_test_real", PAYMENT_FALLBACK_EMAIL_DOMAIN: "availasolutions.com",
+    PASS_SIGNING_KEY: "ab".repeat(32), PASS_MASTER_KEY: "cd".repeat(32), APP_BASE_URL: "https://app.availosolutions.com",
+    PAYSTACK_SECRET_KEY: "sk_test_real", PAYMENT_FALLBACK_EMAIL_DOMAIN: "availosolutions.com",
   };
   it("starts in production with Termii fully configured", () => {
     const c = loadConfig({ ...prod, ...TERMII_ENV });

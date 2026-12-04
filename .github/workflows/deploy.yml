@@ -18,7 +18,7 @@ concurrency:
 
 env:
   AWS_REGION: us-east-1
-  API_URL: https://api.availasolutions.com
+  API_URL: https://api.availosolutions.com
 
 jobs:
   apps:

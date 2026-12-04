@@ -7,11 +7,11 @@ Description: >-
 Parameters:
   ApiHostname:
     Type: String
-    Default: api.availasolutions.com
+    Default: api.availosolutions.com
     Description: Public hostname of the API. Its certificate is validated by a DNS record you add in Cloudflare.
   AppDomain:
     Type: String
-    Default: availasolutions.com
+    Default: availosolutions.com
     Description: The domain the driver, gate and console apps live under.
   GitHubRepository:
     Type: String

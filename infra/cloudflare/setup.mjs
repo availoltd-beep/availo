@@ -1,7 +1,7 @@
 // One-time (and safe to repeat) Cloudflare set-up for Availo, run by the
 // "cloudflare-setup" GitHub workflow or by hand with Node 22:
 //
-//   CLOUDFLARE_API_TOKEN=… CLOUDFLARE_ACCOUNT_ID=… DOMAIN=availasolutions.com \
+//   CLOUDFLARE_API_TOKEN=… CLOUDFLARE_ACCOUNT_ID=… DOMAIN=availosolutions.com \
 //   API_TARGET=<load balancer DNS name> node infra/cloudflare/setup.mjs
 //
 // ACM_VALIDATION_NAME / ACM_VALIDATION_VALUE (optional) add the AWS certificate's
@@ -85,7 +85,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   await setup({
     token: env("CLOUDFLARE_API_TOKEN"),
     accountId: env("CLOUDFLARE_ACCOUNT_ID"),
-    domain: env("DOMAIN", "availasolutions.com"),
+    domain: env("DOMAIN", "availosolutions.com"),
     apiTarget: process.env.API_TARGET || null,
     sslMode: process.env.SSL_MODE || "full",
     acmValidation: process.env.ACM_VALIDATION_NAME && process.env.ACM_VALIDATION_VALUE
