@@ -37,12 +37,12 @@ a { color: inherit; }
 .skip:focus { left: 8px; }
 
 /* Brand mark, as in the apps */
-.brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 800; font-size: 1.25rem; letter-spacing: -0.02em; }
+.brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; text-decoration: none; font-weight: 800; font-size: 1.25rem; letter-spacing: -0.02em; }
 .mark { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--amber); color: var(--navy); font-weight: 800; font-size: 1.05rem; }
 .mark-sm { width: 26px; height: 26px; border-radius: 7px; font-size: 0.85rem; }
 
 /* Buttons */
-.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border-radius: 12px; font-weight: 600; font-size: 1rem; text-decoration: none; border: 2px solid transparent; transition: background-color .15s, color .15s, border-color .15s; }
+.btn { white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border-radius: 12px; font-weight: 600; font-size: 1rem; text-decoration: none; border: 2px solid transparent; transition: background-color .15s, color .15s, border-color .15s; }
 .btn-amber { background: var(--amber); color: var(--navy); }
 .btn-amber:hover { background: #FFB73D; }
 .btn-line { border-color: var(--navy-line); color: var(--on-navy); }
@@ -54,9 +54,25 @@ a { color: inherit; }
 .top { background: var(--navy); color: var(--on-navy); }
 .top-row { display: flex; align-items: center; gap: 32px; min-height: 76px; }
 .nav { display: flex; gap: 28px; margin-left: auto; }
-.nav a { text-decoration: none; color: var(--on-navy-muted); font-weight: 600; font-size: 0.95rem; }
+.nav a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; color: var(--on-navy-muted); font-weight: 600; font-size: 0.95rem; }
 .nav a:hover { color: var(--paper); }
-.top-cta { min-height: 42px; padding: 0 18px; }
+.top-cta { min-height: 44px; padding: 0 18px; }
+
+/* Mobile menu */
+.menu-btn { display: none; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; margin-left: auto; border: 2px solid var(--navy-line); border-radius: 12px; background: transparent; color: var(--on-navy); font: 600 1rem var(--font); cursor: pointer; }
+.menu-btn:hover { border-color: var(--on-navy-muted); }
+.menu-icon, .menu-icon::before, .menu-icon::after { display: block; width: 18px; height: 2px; border-radius: 2px; background: currentColor; transition: transform .2s; }
+.menu-icon { position: relative; }
+.menu-icon::before, .menu-icon::after { content: ""; position: absolute; left: 0; }
+.menu-icon::before { top: -6px; }
+.menu-icon::after { top: 6px; }
+.menu-btn[aria-expanded="true"] .menu-icon { background: transparent; }
+.menu-btn[aria-expanded="true"] .menu-icon::before { transform: translateY(6px) rotate(45deg); }
+.menu-btn[aria-expanded="true"] .menu-icon::after { transform: translateY(-6px) rotate(-45deg); }
+.mobile-menu { border-top: 1px solid var(--navy-line); padding: 8px 0 24px; }
+.mobile-menu .wrap { display: grid; }
+.mobile-menu a:not(.btn) { display: flex; align-items: center; min-height: 52px; border-bottom: 1px solid var(--navy-line); text-decoration: none; font-weight: 600; font-size: 1.1rem; color: var(--on-navy); }
+.mobile-menu .btn { margin-top: 20px; }
 
 /* Hero */
 .hero { background: var(--navy); color: var(--on-navy); padding: 56px 0 88px; overflow: hidden; }
@@ -123,20 +139,40 @@ a { color: inherit; }
 .foot { background: var(--navy-deep); color: var(--on-navy-muted); padding: 32px 0; font-size: 0.95rem; }
 .foot-row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 32px; }
 .foot .brand { font-size: 1.05rem; color: var(--on-navy); }
-.foot a { text-decoration: none; }
+.foot a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
 .foot a:hover { color: var(--paper); }
 .foot-row > :last-child { margin-left: auto; }
 
 /* Responsive */
+@media (min-width: 901px) {
+  .mobile-menu { display: none; }
+}
 @media (max-width: 900px) {
   .nav { display: none; }
   .top-cta { margin-left: auto; }
+  .menu-btn { display: inline-flex; margin-left: 0; }
+  .top-row { gap: 12px; }
   .hero { padding: 32px 0 64px; }
   .hero-grid, .split { grid-template-columns: 1fr; gap: 40px; }
+  .lot { max-width: 480px; }
   .steps { grid-template-columns: 1fr; gap: 32px; }
   .apps a { grid-template-columns: 1fr; gap: 6px; }
   .band { padding: 72px 0; }
   .foot-row > :last-child { margin-left: 0; }
+}
+@media (max-width: 560px) {
+  /* The hero and the menu both offer booking, so the header keeps only the menu. */
+  .top-cta { display: none; }
+  .menu-btn { margin-left: auto; }
+  .hero-actions .btn { flex: 1 1 100%; }
+  .lede { font-size: 1.1rem; }
+  .owners-cta, .contact-card .btn { width: 100%; }
+  .contact-card { padding: 24px; }
+  .apps a { padding: 22px 4px; }
+  .foot-row { flex-direction: column; align-items: flex-start; gap: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu-icon, .menu-icon::before, .menu-icon::after { transition: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .bay .fill, .btn, .apps a { transition: none; }
