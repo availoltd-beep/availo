@@ -8,8 +8,11 @@ ENV NODE_ENV=production \
     PATH=/pnpm:$PATH
 RUN corepack enable
 
-# Amazon RDS certificate authorities, so the database connection verifies the server (NFR-SEC-03).
-ADD --chmod=644 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /etc/ssl/rds-global-bundle.pem
+# Amazon RDS certificate authorities, so the database connection verifies the server on AWS
+# (NFR-SEC-03). Kept out of /etc/ssl and chmod'ed separately: ADD --chmod also changes the
+# folders it creates, which once left /etc/ssl unreadable and stopped Node at start.
+ADD https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /usr/local/share/availo/rds-global-bundle.pem
+RUN chmod 755 /usr/local/share/availo && chmod 644 /usr/local/share/availo/rds-global-bundle.pem
 
 WORKDIR /app
 COPY . .
