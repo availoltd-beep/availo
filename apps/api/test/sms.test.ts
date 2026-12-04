@@ -100,9 +100,12 @@ describe("Configuration", () => {
     expect(c.smsProvider).toBe("termii");
     expect(c.sms.termii).toMatchObject({ senderId: "Availo", channel: "dnd" });
   });
+  it("starts without the Termii secret key, which only delivery reports need", () => {
+    expect(loadConfig({ ...prod, ...TERMII_ENV, TERMII_SECRET_KEY: "" }).sms.termii?.secretKey).toBeNull();
+  });
   it("refuses dev SMS, a partial Termii set-up, plain http and unknown providers in production", () => {
     expect(() => loadConfig(prod)).toThrow(/SMS_PROVIDER=dev/);
-    expect(() => loadConfig({ ...prod, ...TERMII_ENV, TERMII_SECRET_KEY: "" })).toThrow(/TERMII_SECRET_KEY/);
+    expect(() => loadConfig({ ...prod, ...TERMII_ENV, TERMII_API_KEY: "" })).toThrow(/TERMII_API_KEY/);
     expect(() => loadConfig({ ...prod, ...TERMII_ENV, TERMII_BASE_URL: "http://x" })).toThrow(/https/);
     expect(() => loadConfig({ ...prod, ...TERMII_ENV, TERMII_SENDER_ID: "AvailoParkingNG" })).toThrow(/3–11/);
     expect(() => loadConfig({ ...prod, SMS_PROVIDER: "twilio" })).toThrow(/dev or termii/);
@@ -203,5 +206,21 @@ describe("Error reports", () => {
     expect(e.request.cookies).toBeUndefined();
     expect(e.request.headers).toEqual({ "user-agent": "ua" });
     expect(e.user).toBeUndefined();
+  });
+});
+
+describe("Delivery reports without a Termii secret key", () => {
+  it("are all refused, even with a signature", async () => {
+    const config = loadConfig({ NODE_ENV: "test", DATABASE_URL, ...TERMII_ENV, TERMII_SECRET_KEY: "" });
+    const mod = await Test.createTestingModule({ imports: [AppModule.forRoot(config, { sms: new TermiiSmsSender({ apiKey: "k", senderId: "Availo", baseUrl: "https://termii.example", channel: "dnd", fetch: fakeTermii(() => ({ status: 200, body: { message_id: "1" } })).fetch }) })] }).compile();
+    const app = mod.createNestApplication({ logger: false, rawBody: true });
+    await app.init();
+    try {
+      const raw = JSON.stringify({ message_id: "1", status: "Delivered" });
+      for (const key of ["", SECRET]) {
+        await request(app.getHttpServer()).post("/webhooks/termii").set("Content-Type", "application/json")
+          .set("X-Termii-Signature", createHmac("sha512", key).update(raw).digest("hex")).send(raw).expect(401);
+      }
+    } finally { await app.close(); }
   });
 });

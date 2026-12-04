@@ -44,7 +44,8 @@ The domain is `availasolutions.com`, with DNS on Cloudflare. The API is a Docker
    | `JWT_SECRET`, `OTP_PEPPER`, `PASS_SIGNING_KEY`, `PASS_MASTER_KEY` | each a fresh 64-character hex value (`openssl rand -hex 32`). **Keep `PASS_SIGNING_KEY` and `PASS_MASTER_KEY` in a password manager; never change them** |
    | `PAYSTACK_SECRET_KEY` | `sk_test_…` |
    | `SMS_PROVIDER` | `termii` |
-   | `TERMII_API_KEY`, `TERMII_SECRET_KEY` | from the Termii dashboard |
+   | `TERMII_API_KEY` | from the Termii dashboard |
+   | `TERMII_SECRET_KEY` | optional: signs delivery reports. Without it messages still send, but delivery reports are refused and every message stays "sent" |
    | `TERMII_SENDER_ID` | `Availo` (once approved) |
    | `TERMII_BASE_URL` | the base URL on the Termii dashboard |
    | `SENTRY_DSN` | optional |

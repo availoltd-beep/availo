@@ -23,8 +23,9 @@ export class SmsWebhooksController {
   async termii(@Req() req: Request & { rawBody?: Buffer }) {
     const termii = this.config.sms.termii;
     const raw = req.rawBody;
-    // NFR-SEC-09: nothing is read from a body whose signature does not verify.
-    if (!termii || !raw || !verifyTermiiSignature(raw, req.headers["x-termii-signature"], termii.secretKey)) {
+    // NFR-SEC-09: nothing is read from a body whose signature does not verify. Without a
+    // configured secret key there is nothing to verify against, so every report is refused.
+    if (!termii?.secretKey || !raw || !verifyTermiiSignature(raw, req.headers["x-termii-signature"], termii.secretKey)) {
       throw new ApiError(HttpStatus.UNAUTHORIZED, "BAD_SIGNATURE", "Webhook signature did not verify.");
     }
     let report;

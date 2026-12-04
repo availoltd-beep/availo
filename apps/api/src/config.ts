@@ -12,8 +12,8 @@ export interface AppConfig {
       readonly senderId: string;
       readonly baseUrl: string;
       readonly channel: "dnd" | "generic";
-      /** Signs delivery-report webhooks. */
-      readonly secretKey: string;
+      /** Signs delivery-report webhooks. Without it, reports are refused (messages still send). */
+      readonly secretKey: string | null;
     };
   };
   readonly accessTokenTtlSeconds: number;
@@ -107,7 +107,7 @@ function termii(env: NodeJS.ProcessEnv, mode: AppConfig["env"]): NonNullable<App
   if (mode === "production" && !baseUrl.startsWith("https://")) throw new Error("TERMII_BASE_URL must be https in production");
   const channel = (env.TERMII_CHANNEL ?? "dnd") as "dnd" | "generic";
   if (channel !== "dnd" && channel !== "generic") throw new Error("TERMII_CHANNEL must be dnd or generic");
-  return { apiKey: need("TERMII_API_KEY"), senderId, baseUrl, channel, secretKey: need("TERMII_SECRET_KEY") };
+  return { apiKey: need("TERMII_API_KEY"), senderId, baseUrl, channel, secretKey: env.TERMII_SECRET_KEY?.trim() || null };
 }
 
 function hex32(name: string, value: string): Uint8Array {
