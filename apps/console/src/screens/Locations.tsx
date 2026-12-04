@@ -30,19 +30,19 @@ export function Locations() {
         <div className="cx-stat"><b>{rows ? today : "–"}</b><span>Bookings today</span></div>
       </div>
       <div className="cx-card" style={{ padding: 0 }}>
-        <table className="cx-table">
+        <table className="cx-table cx-table-stack">
           <thead><tr><th>Location</th><th>Type</th><th>Status</th><th>Hours today</th><th style={{ textAlign: "right" }}>Bays</th><th style={{ textAlign: "right" }}>Rate</th><th style={{ textAlign: "right" }}>Gate devices</th><th style={{ textAlign: "right" }}>Today</th></tr></thead>
           <tbody>
             {rows?.map((r) => (
               <tr key={r.id} className="link" onClick={() => navigate(`/locations/${r.id}`)}>
-                <td><a className="name" href={`/locations/${r.id}`} onClick={go(`/locations/${r.id}`)} style={{ textDecoration: "none" }}>{r.name}</a><div className="muted">{r.property}{r.area ? ` · ${r.area}` : ""}</div></td>
-                <td><span className={`av-type ${r.profile}`}>{TYPE_LABEL[r.profile] ?? r.profileLabel}</span></td>
-                <td><span className={`cx-status ${r.status}`}>{r.status[0]!.toUpperCase() + r.status.slice(1)}</span></td>
-                <td>{r.hours.length === 0 ? <span className="muted">Not set</span> : r.todayHours ?? <span className="muted">Closed</span>}</td>
-                <td className="num">{r.pools.reduce((n, p) => n + p.capacity, 0)}</td>
-                <td className="num">{r.tariff ? `${naira(r.tariff.hourlyRateKobo)}/h` : <span className="muted">Not set</span>}</td>
-                <td className="num">{r.devices}</td>
-                <td className="num">{r.bookingsToday}</td>
+                <td data-label="" className="cx-cell-name"><a className="name" href={`/locations/${r.id}`} onClick={go(`/locations/${r.id}`)} style={{ textDecoration: "none" }}>{r.name}</a><div className="muted">{r.property}{r.area ? ` · ${r.area}` : ""}</div></td>
+                <td data-label="Type"><span className={`av-type ${r.profile}`}>{TYPE_LABEL[r.profile] ?? r.profileLabel}</span></td>
+                <td data-label="Status"><span className={`cx-status ${r.status}`}>{r.status[0]!.toUpperCase() + r.status.slice(1)}</span></td>
+                <td data-label="Hours today">{r.hours.length === 0 ? <span className="muted">Not set</span> : r.todayHours ?? <span className="muted">Closed</span>}</td>
+                <td className="num" data-label="Bays">{r.pools.reduce((n, p) => n + p.capacity, 0)}</td>
+                <td className="num" data-label="Rate">{r.tariff ? `${naira(r.tariff.hourlyRateKobo)}/h` : <span className="muted">Not set</span>}</td>
+                <td className="num" data-label="Gate devices">{r.devices}</td>
+                <td className="num" data-label="Today">{r.bookingsToday}</td>
               </tr>
             ))}
             {rows && rows.length === 0 ? <tr><td colSpan={8} className="muted">No locations yet.</td></tr> : null}

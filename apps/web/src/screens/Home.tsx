@@ -46,7 +46,7 @@ export function Home() {
               <small>{lot.data ? `${lot.data.area ? lot.data.area + " · " : ""}${lot.data.todayHours ?? "Closed today"}` : ""}</small>
             </span>
           </div>
-          <a href="/locations" onClick={go("/locations")} style={{ fontWeight: 700, fontSize: 14, whiteSpace: "nowrap" }}>Change</a>
+          <a href="/locations" onClick={go("/locations")} style={{ fontWeight: 700, fontSize: 14, whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", minHeight: 44, padding: "0 4px" }}>Change</a>
         </div>
         {paysByWallet(lot.data, me.data) && me.data?.walletBalanceKobo != null ? (
           <div className="av-wallet">

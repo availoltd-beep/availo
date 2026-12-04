@@ -54,7 +54,10 @@ input::placeholder { color: var(--placeholder); }
 .av-spacer { flex-grow: 1; }
 
 /* ——— Top bars ——— */
-.av-bar { min-height: 58px; flex-shrink: 0; background: var(--ink); display: flex; align-items: center; justify-content: space-between; padding: 0 16px 0 20px; color: var(--white); }
+.av-bar { min-height: 58px; flex-shrink: 0; background: var(--ink); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 0 16px 0 20px; color: var(--white); }
+/* On a narrow phone the status chip drops under the brand instead of squeezing it. */
+.av-bar .av-brand { min-width: 0; flex: 1 1 190px; }
+.av-wordmark { white-space: nowrap; }
 .av-bar.back { justify-content: flex-start; gap: 6px; padding-left: 8px; }
 .av-bar.tall { padding-top: 12px; padding-bottom: 12px; }
 .av-brand { display: flex; flex-direction: column; gap: 2px; }
@@ -264,12 +267,12 @@ fieldset.av-fieldset legend { font-weight: 600; font-size: 14px; margin-bottom: 
 .av-search input::-webkit-search-cancel-button { cursor: pointer; }
 .av-filter-row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
 .av-filter-row::-webkit-scrollbar { display: none; }
-.av-filter { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 999px; border: 1.5px solid var(--field-border); background: var(--white); color: var(--ink); font: 600 13px var(--text); cursor: pointer; white-space: nowrap; }
+.av-filter { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--field-border); background: var(--white); color: var(--ink); font: 600 13px var(--text); cursor: pointer; white-space: nowrap; }
 .av-filter[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--white); }
 .av-loc-count { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
 .av-loc-count .av-link-btn { padding: 4px; min-height: 0; font-size: 13px; }
 .av-seg { margin-left: auto; display: inline-flex; padding: 3px; border-radius: 10px; background: #E6EBF3; }
-.av-seg button { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: 600 13px var(--text); cursor: pointer; }
+.av-seg button { display: inline-flex; align-items: center; gap: 5px; height: 38px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: 600 13px var(--text); cursor: pointer; }
 .av-seg button[aria-pressed="true"] { background: var(--white); color: var(--ink); box-shadow: 0 1px 2px rgba(14, 26, 54, .12); }
 .av-loc-rows { display: flex; flex-direction: column; background: var(--white); border: 1px solid var(--card-border); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden; }
 .av-loc-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; min-height: 60px; border: 0; border-top: 1px solid #EEF1F6; background: var(--white); color: var(--ink); font: inherit; text-align: left; cursor: pointer; width: 100%; }
@@ -284,3 +287,6 @@ fieldset.av-fieldset legend { font-weight: 600; font-size: 14px; margin-bottom: 
 .av-loc-row .free b { font-weight: 800; font-size: 18px; line-height: 1; }
 .av-loc-row .free small { font-size: 11px; color: var(--muted); }
 .av-loc-row > svg { color: var(--muted); flex-shrink: 0; }
+
+/* Links inside a sentence keep their line height but get a finger-sized hit area. */
+.av-banner a, .av-banner .av-link, a.av-inline { display: inline-block; padding-block: 12px; margin-block: -12px; }

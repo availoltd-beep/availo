@@ -78,10 +78,42 @@ table.cx-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .cx-signin h1 { margin: 0; font-size: 22px; font-weight: 800; }
 .cx-toast { position: fixed; bottom: 22px; right: 22px; background: var(--ink); color: var(--white); padding: 12px 16px; border-radius: 12px; font-size: 14px; font-weight: 600; box-shadow: 0 10px 30px rgba(14,26,54,.3); z-index: 10; }
 @media (max-width: 900px) {
-  .cx { grid-template-columns: 1fr; }
-  .cx-side { position: static; height: auto; flex-direction: row; align-items: center; flex-wrap: wrap; }
-  .cx-who { margin: 0 0 0 auto; }
+  /* minmax(0, 1fr): the page column never grows to fit its widest table. */
+  .cx { grid-template-columns: minmax(0, 1fr); }
+  .cx-side { position: sticky; top: 0; z-index: 5; height: auto; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px 12px; padding: 10px 16px 0; }
+  .cx-brand small { display: none; }
+  .cx-who { grid-row: 1; grid-column: 2; margin: 0; flex-direction: row; align-items: center; gap: 10px; }
+  .cx-who > span { display: none; }
+  .cx-nav > span { display: none; } /* sections not built yet */
+  .cx-who button { min-height: 44px; padding: 0 14px; }
+  /* The section links scroll sideways in one row under the brand. */
+  .cx-nav { grid-row: 2; grid-column: 1 / -1; flex-direction: row; gap: 4px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px 10px; }
+  .cx-nav::-webkit-scrollbar { display: none; }
+  .cx-nav a, .cx-nav span { flex: 0 0 auto; min-height: 44px; white-space: nowrap; }
+  .cx-nav a[aria-current="page"] { box-shadow: inset 0 -3px 0 var(--accent); }
   .cx-main { padding: 20px 16px 40px; }
+  .cx-head h1 { font-size: 22px; }
   .cx-grid2, .cx-form, .cx-stats, .cx-grid3 { grid-template-columns: 1fr; }
+  .cx-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cx-zone-row { grid-template-columns: 1fr 1fr; }
+  .cx .av-btn { min-height: 44px; }
+  /* Tabs stay on one line and scroll sideways. */
+  .cx-tabs { overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }
+  .cx-tabs::-webkit-scrollbar { display: none; }
+  .cx-tabs button { flex: 0 0 auto; white-space: nowrap; min-height: 44px; }
+  /* The locations list becomes one block per location. */
+  .cx-table-stack thead { display: none; }
+  .cx-table-stack, .cx-table-stack tbody { display: block; }
+  .cx-table-stack tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; padding: 14px 16px; border-bottom: 1px solid #EEF1F6; }
+  .cx-table-stack td { display: flex; flex-direction: column; gap: 2px; padding: 0; border: 0; text-align: left !important; }
+  .cx-table-stack td[data-label]:not([data-label=""])::before { content: attr(data-label); font-size: 12px; font-weight: 600; color: var(--muted); }
+  .cx-table-stack td.cx-cell-name { grid-column: 1 / -1; }
+  .cx-table-stack td.cx-cell-name a { font-size: 16px; display: inline-flex; min-height: 44px; align-items: center; }
+  .cx-crumb a { display: inline-flex; align-items: center; min-height: 44px; }
+  .cx .av-link { display: inline-flex; align-items: center; min-height: 44px !important; }
+  .cx-hours { grid-template-columns: minmax(64px, auto) auto minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .cx-hours input { height: 44px; }
+  .cx-audit div { grid-template-columns: 1fr; gap: 4px; }
+  .cx-toast { left: 16px; right: 16px; bottom: 16px; }
+  .cx-signin form { padding: 22px; }
 }
