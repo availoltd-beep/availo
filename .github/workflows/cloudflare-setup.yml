@@ -1,12 +1,19 @@
 name: cloudflare-setup
 
-# Creates the Pages projects for the driver, gate and console apps, their subdomains, the
-# api record and Full (strict) TLS. Safe to run again. See infra/cloudflare/setup.mjs.
+# Creates the Pages projects for the driver, gate and console apps and their subdomains, and
+# sets the zone's SSL mode. On Railway, add the api records Railway shows by hand and leave
+# api_target empty. Safe to run again. See infra/cloudflare/setup.mjs.
 on:
   workflow_dispatch:
     inputs:
+      ssl_mode:
+        description: full while the API is on Railway; strict once it is on AWS.
+        required: true
+        default: full
+        type: choice
+        options: [full, strict]
       api_target:
-        description: Load balancer DNS name (AWS stack output LoadBalancerDnsName). Leave empty to skip the api record.
+        description: AWS only - load balancer DNS name. Leave empty on Railway.
         required: false
       acm_validation_name:
         description: AWS certificate validation record NAME (from the ACM console), while the stack waits for it.
@@ -32,5 +39,6 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           DOMAIN: availasolutions.com
           API_TARGET: ${{ inputs.api_target }}
+          SSL_MODE: ${{ inputs.ssl_mode }}
           ACM_VALIDATION_NAME: ${{ inputs.acm_validation_name }}
           ACM_VALIDATION_VALUE: ${{ inputs.acm_validation_value }}

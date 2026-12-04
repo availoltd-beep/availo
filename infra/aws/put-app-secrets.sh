@@ -23,8 +23,12 @@ next="$current"
 set_key() { next=$(jq --arg k "$1" --arg v "$2" '.[$k] = $v' <<<"$next"); }
 
 generated=()
+# Moving from Railway: set PASS_SIGNING_KEY and PASS_MASTER_KEY in the environment to carry
+# the existing keys over, or every pass already issued stops working.
 for k in JWT_SECRET OTP_PEPPER PASS_SIGNING_KEY PASS_MASTER_KEY; do
-  if is_unset "$k"; then set_key "$k" "$(openssl rand -hex 32)"; generated+=("$k"); fi
+  if is_unset "$k"; then
+    if [[ -n "${!k:-}" ]]; then set_key "$k" "${!k}"; else set_key "$k" "$(openssl rand -hex 32)"; generated+=("$k"); fi
+  fi
 done
 
 ask() {

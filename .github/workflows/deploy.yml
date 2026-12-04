@@ -1,9 +1,9 @@
 name: deploy
 
-# Deploys main to production after CI passes on it (handover §4 item 6), or by hand.
+# Publishes the driver, gate and console apps to Cloudflare Pages after CI passes on main,
+# or by hand. The API deploys itself: Railway builds main (railway.json) once CI is green.
 # Needs the GitHub "production" environment with:
-#   variables  AWS_DEPLOY_ROLE_ARN (stack output GitHubDeployRoleArn), CLOUDFLARE_ACCOUNT_ID,
-#              SENTRY_DSN_APPS (optional: error reporting in the three apps)
+#   variables  CLOUDFLARE_ACCOUNT_ID, SENTRY_DSN_APPS (optional: error reporting in the apps)
 #   secrets    CLOUDFLARE_API_TOKEN
 on:
   workflow_run:
@@ -21,53 +21,6 @@ env:
   API_URL: https://api.availasolutions.com
 
 jobs:
-  api:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
-    runs-on: ubuntu-latest
-    environment: production
-    permissions:
-      id-token: write
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-      - id: ecr
-        uses: aws-actions/amazon-ecr-login@v2
-      - name: Build and push the API image
-        id: image
-        run: |
-          IMAGE="${{ steps.ecr.outputs.registry }}/availo-api:$(git rev-parse --short=12 HEAD)"
-          docker build -t "$IMAGE" .
-          docker push "$IMAGE"
-          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
-      - name: Register a task definition with the new image
-        id: taskdef
-        run: |
-          aws ecs describe-task-definition --task-definition availo-api --query taskDefinition > current.json
-          jq --arg img "${{ steps.image.outputs.image }}" '
-            .containerDefinitions[0].image = $img
-            | del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy)
-          ' current.json > next.json
-          ARN=$(aws ecs register-task-definition --cli-input-json file://next.json --query taskDefinition.taskDefinitionArn --output text)
-          echo "arn=$ARN" >> "$GITHUB_OUTPUT"
-      - name: Roll the service onto it (one task; PAYMENT_JOBS runs once)
-        run: |
-          aws ecs update-service --cluster availo --service availo-api \
-            --task-definition "${{ steps.taskdef.outputs.arn }}" --desired-count 1 >/dev/null
-          aws ecs wait services-stable --cluster availo --services availo-api
-      - name: Health check through Cloudflare
-        run: |
-          for i in $(seq 1 20); do
-            curl -fsS "$API_URL/health" && exit 0
-            sleep 15
-          done
-          echo "API did not answer $API_URL/health" >&2; exit 1
-
   apps:
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest

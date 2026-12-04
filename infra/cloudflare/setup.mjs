@@ -8,8 +8,9 @@
 // validation record, unproxied, while the AWS stack waits for it.
 //
 // It creates the three Pages projects, gives each its own subdomain (the gate app must be a
-// separate origin from the driver app), points api.<domain> at the AWS load balancer through
-// Cloudflare's proxy, and sets SSL to Full (strict) so Cloudflare verifies the AWS certificate.
+// separate origin from the driver app), optionally points api.<domain> at an AWS load balancer,
+// and sets the zone's SSL mode: "full" while the API is on Railway (Railway requires Full, not
+// Full (strict)); "strict" on AWS, where Cloudflare can verify the ACM certificate.
 // Token permissions: Account › Cloudflare Pages › Edit; Zone › DNS › Edit; Zone › Zone Settings › Edit.
 
 const API = "https://api.cloudflare.com/client/v4";
@@ -21,7 +22,8 @@ export const APPS = [
   { project: "availo-console", sub: "console" },
 ];
 
-export async function setup({ token, accountId, domain, apiTarget, acmValidation = null, fetchFn = fetch, log = console.log }) {
+export async function setup({ token, accountId, domain, apiTarget, acmValidation = null, sslMode = "full", fetchFn = fetch, log = console.log }) {
+  if (sslMode !== "full" && sslMode !== "strict") throw new Error("SSL_MODE must be full or strict");
   const cf = async (method, path, body) => {
     const res = await fetchFn(`${API}${path}`, {
       method,
@@ -73,8 +75,8 @@ export async function setup({ token, accountId, domain, apiTarget, acmValidation
   if (apiTarget) await upsertCname(`api.${domain}`, apiTarget);
   else log("API_TARGET not given: api record left alone");
 
-  await cf("PATCH", `/zones/${zone.id}/settings/ssl`, { value: "strict" });
-  log("SSL mode: Full (strict)");
+  await cf("PATCH", `/zones/${zone.id}/settings/ssl`, { value: sslMode });
+  log(`SSL mode: ${sslMode === "strict" ? "Full (strict)" : "Full"}`);
   await cf("PATCH", `/zones/${zone.id}/settings/always_use_https`, { value: "on" });
   log("Always Use HTTPS: on");
 }
@@ -85,6 +87,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     accountId: env("CLOUDFLARE_ACCOUNT_ID"),
     domain: env("DOMAIN", "availasolutions.com"),
     apiTarget: process.env.API_TARGET || null,
+    sslMode: process.env.SSL_MODE || "full",
     acmValidation: process.env.ACM_VALIDATION_NAME && process.env.ACM_VALIDATION_VALUE
       ? { name: process.env.ACM_VALIDATION_NAME, value: process.env.ACM_VALIDATION_VALUE } : null,
   });

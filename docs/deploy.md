@@ -1,43 +1,72 @@
 # Deploying Availo
 
-Production runs in two places: the driver, gate and console apps on **Cloudflare Pages** (served from Cloudflare's edge, including Lagos), and the API and PostgreSQL 16 on **AWS us-east-1** (ECS Fargate behind an HTTPS load balancer, RDS, Secrets Manager). The domain is `availasolutions.com`, with DNS on Cloudflare.
+Production runs in two places:
+
+- **Cloudflare Pages** serves the driver, gate and console apps from Cloudflare's edge, including Lagos.
+- **Railway, US East (Virginia)** runs the API and PostgreSQL 16, on the Pro plan, which has backups and point-in-time recovery.
+
+The domain is `availasolutions.com`, with DNS on Cloudflare. The API is a Docker container, so moving it to AWS later is a database copy and a change of settings: the AWS stack is ready in `infra/aws` (see the end of this file).
 
 | Host | Serves |
 |---|---|
 | `app.availasolutions.com` | Driver app (`apps/web`) |
 | `gate.availasolutions.com` | Gate app (`apps/gate`), a separate origin from the driver app |
 | `console.availasolutions.com` | Console (`apps/console`) |
-| `api.availasolutions.com` | API, through Cloudflare's proxy to the AWS load balancer |
+| `api.availasolutions.com` | API, through Cloudflare's proxy to Railway |
 
 ## What is in the repository
 
 | File | Does |
 |---|---|
-| `infra/aws/availo.yaml` | CloudFormation stack: network, RDS (encrypted, TLS only, 14 days of point-in-time recovery, deletion protection), ECR, ECS cluster and service, load balancer and certificate, secrets, the GitHub deploy role and alarms by email |
-| `infra/aws/put-app-secrets.sh` | Fills the app secret; generates the JWT, OTP and pass keys once and never replaces them |
-| `infra/cloudflare/setup.mjs` | Pages projects, subdomains, the api record and Full (strict) TLS; safe to run again |
-| `Dockerfile`, `apps/api/docker-entrypoint.sh` | The API image; migrates under an advisory lock, then starts |
-| `.github/workflows/deploy.yml` | After CI passes on `main`: builds and pushes the API image, rolls the service, checks `/health`, and publishes the three apps |
-| `.github/workflows/cloudflare-setup.yml` | Runs the Cloudflare set-up from GitHub |
-| `infra/aws/run-once.sh` | Runs the production seed or an MFA reset inside AWS, next to the database |
+| `Dockerfile`, `apps/api/docker-entrypoint.sh` | The API image; migrates under an advisory lock, then starts. Given a command, runs that instead (seed, MFA reset) |
+| `railway.json` | Railway build and deploy: Dockerfile, `/health` check, one replica, US East |
+| `.github/workflows/deploy.yml` | After CI passes on `main`: publishes the three apps to Cloudflare Pages |
+| `.github/workflows/cloudflare-setup.yml` | Pages projects, subdomains and the zone's SSL mode; safe to run again |
 | `packages/db/src/seed-production.ts` | SCIAN as a draft and the first administrator; nothing else |
+| `infra/aws/` | The AWS version, for later: CloudFormation stack, secrets script, one-off task runner, and `deploy-aws.yml` |
 
-## First-time set-up
+## First-time set-up on Railway
 
-1. **AWS stack.** In the AWS console, region **N. Virginia (us-east-1)**, open CloudFormation → Create stack → Upload `infra/aws/availo.yaml`, name it `availo`, and give your alert email. Leave `DesiredCount` at 0.
-2. **Certificate.** While the stack waits on `ApiCertificate`, open Certificate Manager, copy the CNAME name and value for `api.availasolutions.com`, and run the `cloudflare-setup` workflow with those two inputs (or add the record in Cloudflare as DNS only). The stack then completes.
-3. **Secrets.** Open AWS CloudShell in us-east-1, clone the repository, and run `bash infra/aws/put-app-secrets.sh`. Store the two pass keys it prints in a password manager.
-4. **GitHub environment `production`.** Variables `AWS_DEPLOY_ROLE_ARN` (stack output) and `CLOUDFLARE_ACCOUNT_ID`; secret `CLOUDFLARE_API_TOKEN` (Account › Cloudflare Pages › Edit; Zone › DNS › Edit; Zone › Zone Settings › Edit).
-5. **Cloudflare.** Run the `cloudflare-setup` workflow with `api_target` set to the stack output `LoadBalancerDnsName`.
-6. **Deploy.** Run the `deploy` workflow, or merge to `main`.
-7. **First administrator and SCIAN.** In CloudShell: `bash infra/aws/run-once.sh seed-production <your mobile> "<your name>"`. This creates SCIAN as a draft and you as the platform administrator. Sign in at `console.availasolutions.com`; the first sign-in sets up your authenticator app. Then set SCIAN's hours, bays, zones and rate, and add the gate phone and attendants.
-8. **Providers.** Paystack webhook `https://api.availasolutions.com/webhooks/paystack`. Termii delivery-report webhook `https://api.availasolutions.com/webhooks/termii`.
+1. **Plan.** Railway → upgrade the workspace to **Pro** (backups and point-in-time recovery need it).
+2. **Project.** New project → **Deploy from GitHub repo** → `availoltd-beep/availo`. Railway finds `railway.json` and builds the Dockerfile. In the service's Settings: name it `api`, region **US East (Virginia)**, branch **main**, and turn on **Wait for CI** so a deploy only follows a green CI run.
+3. **Database.** In the same project: **+ New → Database → PostgreSQL**, region **US East**. In its **Backups** tab: enable **point-in-time recovery**, and add a daily backup schedule.
+4. **Variables.** On the `api` service → Variables, add:
+
+   | Variable | Value |
+   |---|---|
+   | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` (Railway's private network) |
+   | `NODE_ENV` | `production` |
+   | `APP_BASE_URL` | `https://app.availasolutions.com` |
+   | `CORS_ORIGINS` | `https://app.availasolutions.com,https://gate.availasolutions.com,https://console.availasolutions.com` |
+   | `PAYMENT_FALLBACK_EMAIL_DOMAIN` | `availasolutions.com` |
+   | `PAYMENT_JOBS` | `on` |
+   | `PASS_KEY_ID` | `1` |
+   | `JWT_SECRET`, `OTP_PEPPER`, `PASS_SIGNING_KEY`, `PASS_MASTER_KEY` | each a fresh 64-character hex value (`openssl rand -hex 32`). **Keep `PASS_SIGNING_KEY` and `PASS_MASTER_KEY` in a password manager; never change them** |
+   | `PAYSTACK_SECRET_KEY` | `sk_test_…` |
+   | `SMS_PROVIDER` | `termii` |
+   | `TERMII_API_KEY`, `TERMII_SECRET_KEY` | from the Termii dashboard |
+   | `TERMII_SENDER_ID` | `Availo` (once approved) |
+   | `TERMII_BASE_URL` | the base URL on the Termii dashboard |
+   | `SENTRY_DSN` | optional |
+
+5. **Domain.** `api` service → Settings → Networking → **Custom domain** `api.availasolutions.com`. Railway shows a **CNAME** and a **TXT** record: add both in Cloudflare exactly as shown, with the CNAME **proxied** (orange cloud). Both are required.
+6. **Cloudflare.** Create the GitHub `production` environment (variable `CLOUDFLARE_ACCOUNT_ID`, secret `CLOUDFLARE_API_TOKEN` with Account › Cloudflare Pages › Edit, Zone › DNS › Edit, Zone › Zone Settings › Edit). Run the `cloudflare-setup` workflow with **ssl_mode = full** (Railway requires Full, not Full (strict)) and `api_target` empty.
+7. **Deploy.** Merge to `main` (or run `deploy` for the apps). Check `https://api.availasolutions.com/health`.
+8. **First administrator and SCIAN.** With the Railway CLI, in your clone: `railway link`, then
+   `railway ssh --service api -- sh -c 'ADMIN_MOBILE=<your mobile> ADMIN_NAME="<your name>" node_modules/.bin/tsx packages/db/src/seed-production.ts'`.
+   Sign in at `console.availasolutions.com`; the first sign-in sets up your authenticator app. Then set SCIAN's hours, bays, zones and rate, and add the gate phone and attendants.
+9. **Providers.** Paystack webhook `https://api.availasolutions.com/webhooks/paystack`. Termii delivery-report webhook `https://api.availasolutions.com/webhooks/termii`.
 
 ## Afterwards
 
-- Every merge to `main` that passes CI deploys itself.
-- Changing a secret: run `put-app-secrets.sh` again, then the restart command it prints.
-- Logs: CloudWatch log group `/availo/api`. Alarms: API server errors, no healthy API task, payment or refund errors, database storage and CPU.
-- Lost authenticator: `bash infra/aws/run-once.sh mfa-reset <mobile> "<reason>"` (audited); the administrator sets it up again at the next sign-in.
-- Error reporting: the API reads `SENTRY_DSN` from the app secret; the apps read the `SENTRY_DSN_APPS` variable at build time.
-- Database restore: RDS → `availo-production` → Restore to point in time (any second in the last 14 days, into a new instance).
+- Every merge to `main` that passes CI deploys the API (Railway) and the apps (Cloudflare).
+- Changing a secret: edit the variable in Railway; it redeploys.
+- Logs: the `api` service's Deployments → Logs. Railway's health check runs at deploy only, so add an uptime monitor on `https://api.availasolutions.com/health`.
+- Lost authenticator: `railway ssh --service api -- node_modules/.bin/tsx apps/api/src/cli/gate-admin.ts admin mfa-reset <mobile> "<reason>"` (audited).
+- Database restore: Postgres service → Backups → restore a snapshot, or **restore to a point in time** (creates a new database service alongside the old one).
+
+## Moving to AWS later
+
+1. Create the stack from `infra/aws/availo.yaml` (us-east-1) and fill its secrets with `infra/aws/put-app-secrets.sh`, with `PASS_SIGNING_KEY` and `PASS_MASTER_KEY` set in the environment to the **same** values as Railway, or every issued pass stops working.
+2. Put the app in maintenance, `pg_dump` the Railway database and `pg_restore` it into RDS.
+3. Run `deploy-aws`, point `api.availasolutions.com` at the load balancer (`cloudflare-setup` with `api_target` and **ssl_mode = strict**), remove the Railway records, and stop the Railway service.
