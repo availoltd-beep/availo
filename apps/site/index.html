@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Availo · Parking and logistics for Nigerian cities</title>
+  <meta name="description" content="Availo connects drivers with parking that would otherwise sit empty, and builds logistics solutions for Nigerian cities. Book a space by the hour in Lagos." />
+  <meta name="theme-color" content="#0E1A36" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <meta property="og:title" content="Availo" />
+  <meta property="og:description" content="Parking space, when and where you need it. Book by the hour in Lagos." />
+  <meta property="og:type" content="website" />
+  <script type="module" src="/src/main.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="top">
+    <div class="wrap top-row">
+      <a class="brand" href="/" aria-label="Availo home">
+        <span class="mark" aria-hidden="true">A</span>
+        <span class="brand-name">Availo</span>
+      </a>
+      <nav class="nav" aria-label="Main">
+        <a href="#parking">Parking</a>
+        <a href="#owners">For property owners</a>
+        <a href="#logistics">Logistics</a>
+        <a href="#apps">Sign in</a>
+      </nav>
+      <a class="btn btn-amber top-cta" href="https://app.availosolutions.com">Book parking</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <h1>Parking space, when and where you need it.</h1>
+          <p class="lede">Availo connects drivers in Lagos with parking that would otherwise sit empty. Choose a location, book the hours you need, and show your pass at the gate.</p>
+          <div class="hero-actions">
+            <a class="btn btn-amber" href="https://app.availosolutions.com">Book parking</a>
+            <a class="btn btn-line" href="#owners">List your parking</a>
+          </div>
+        </div>
+
+        <figure class="lot" aria-label="A parking lot seen from above, with spaces becoming available">
+          <svg viewBox="0 0 440 400" role="img" aria-hidden="true">
+            <defs>
+              <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <line x1="0" y1="0" x2="0" y2="8" stroke="#F4F6FB" stroke-opacity=".18" stroke-width="2"/>
+              </pattern>
+            </defs>
+            <!-- driving lane -->
+            <rect x="0" y="168" width="440" height="64" fill="#0A1430"/>
+            <g stroke="#F4F6FB" stroke-opacity=".35" stroke-width="3" stroke-dasharray="18 14">
+              <line x1="10" y1="200" x2="430" y2="200"/>
+            </g>
+            <!-- top row of bays -->
+            <g class="row" id="row-top"></g>
+            <!-- bottom row of bays -->
+            <g class="row" id="row-bottom"></g>
+            <!-- entry arrow -->
+            <path d="M18 200h34m-10-9 10 9-10 9" fill="none" stroke="#F5A524" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <figcaption class="lot-key">
+            <span class="key key-free"></span> Free now
+            <span class="key key-taken"></span> Booked
+            <span class="key key-access"></span> Accessible
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="band band-light" id="parking">
+      <div class="wrap">
+        <h2>Book a space in three steps</h2>
+        <ol class="steps">
+          <li>
+            <h3>Choose where you're going</h3>
+            <p>Pick the location first. You see its opening hours, the hourly rate and how many spaces are free before you sign in.</p>
+          </li>
+          <li>
+            <h3>Book the hours you need</h3>
+            <p>Sign in with your phone number, choose your start time and how long you'll stay, and pay securely with Paystack by card, transfer or USSD.</p>
+          </li>
+          <li>
+            <h3>Show your pass at the gate</h3>
+            <p>Your pass is on your phone, with a copy by text. The attendant scans it, even when the network is down, and directs you to your zone.</p>
+          </li>
+        </ol>
+        <p class="note">Accessible spaces are kept for drivers who need them, and are never released to anyone else.</p>
+      </div>
+    </section>
+
+    <section class="band band-navy" id="owners">
+      <div class="wrap split">
+        <div>
+          <h2>Earn from parking you're not using</h2>
+          <p>Hotels, offices, estates and open grounds hold spaces that sit empty for hours every day. Availo opens them to drivers who need them, at the times you choose, and runs the whole service: bookings, payments, attendants at the gate and settlement.</p>
+          <p>Your own guests and staff are not affected. The public layer runs alongside them, on spaces you release.</p>
+          <a class="btn btn-amber owners-cta" href="mailto:hello@availosolutions.com?subject=List%20my%20parking%20with%20Availo">List your parking</a>
+        </div>
+        <dl class="facts">
+          <div><dt>You decide</dt><dd>Which spaces, which hours and which days are open to the public.</dd></div>
+          <div><dt>We operate</dt><dd>Booking, payment, gate attendants, incidents and reporting.</dd></div>
+          <div><dt>You earn</dt><dd>A share of every booking, with statements you can check.</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="band band-light" id="logistics">
+      <div class="wrap split">
+        <div>
+          <h2>Logistics for Nigerian cities</h2>
+          <p>The same problem that leaves drivers circling for a space slows down goods on the move. Availo builds logistics solutions for businesses that need to get vehicles, deliveries and people where they're going, around the constraints of Lagos.</p>
+        </div>
+        <div class="contact-card">
+          <p>Tell us what you need to move, where and how often.</p>
+          <a class="btn btn-navy" href="mailto:hello@availosolutions.com?subject=Logistics%20enquiry">Talk to us about logistics</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="band band-navy" id="apps">
+      <div class="wrap">
+        <h2>Sign in to Availo</h2>
+        <ul class="apps">
+          <li>
+            <a href="https://app.availosolutions.com">
+              <span class="app-name">Driver app</span>
+              <span class="app-what">Find a space, book and pay, and keep your passes and receipts.</span>
+              <span class="app-host">app.availosolutions.com</span>
+            </a>
+          </li>
+          <li>
+            <a href="https://gate.availosolutions.com">
+              <span class="app-name">Gate app</span>
+              <span class="app-what">For Availo attendants: scan passes and record entry and exit, online or offline.</span>
+              <span class="app-host">gate.availosolutions.com</span>
+            </a>
+          </li>
+          <li>
+            <a href="https://console.availosolutions.com">
+              <span class="app-name">Operations console</span>
+              <span class="app-what">For the Availo team: locations, capacity, rates, gate devices and activity.</span>
+              <span class="app-host">console.availosolutions.com</span>
+            </a>
+          </li>
+        </ul>
+        <p class="install">The driver and gate apps install on your phone's home screen from the browser. No app store needed.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-row">
+      <span class="brand">
+        <span class="mark mark-sm" aria-hidden="true">A</span>
+        <span>Availo</span>
+      </span>
+      <span>Lagos, Nigeria</span>
+      <a href="mailto:hello@availosolutions.com">hello@availosolutions.com</a>
+      <span>© <span id="year">2026</span> Availo</span>
+    </div>
+  </footer>
+</body>
+</html>

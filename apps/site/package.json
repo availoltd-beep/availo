@@ -1,0 +1,17 @@
+{
+  "name": "@availo/site",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5176",
+    "build": "vite build",
+    "preview": "vite preview --port 4176 --strictPort"
+  },
+  "dependencies": {
+    "@fontsource/plus-jakarta-sans": "^5.3.0"
+  },
+  "devDependencies": {
+    "vite": "^8.3.1"
+  }
+}

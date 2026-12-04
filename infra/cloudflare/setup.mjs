@@ -7,7 +7,8 @@
 // ACM_VALIDATION_NAME / ACM_VALIDATION_VALUE (optional) add the AWS certificate's
 // validation record, unproxied, while the AWS stack waits for it.
 //
-// It creates the three Pages projects, gives each its own subdomain (the gate app must be a
+// It creates the Pages projects (the public website on the bare domain and www, and the
+// three apps), gives each its own subdomain (the gate app must be a
 // separate origin from the driver app), optionally points api.<domain> at an AWS load balancer,
 // and sets the zone's SSL mode: "full" while the API is on Railway (Railway requires Full, not
 // Full (strict)); "strict" on AWS, where Cloudflare can verify the ACM certificate.
@@ -16,7 +17,9 @@
 const API = "https://api.cloudflare.com/client/v4";
 const env = (k, d) => { const v = process.env[k] ?? d; if (!v) throw new Error(`${k} must be set`); return v; };
 
+// sub: null is the bare domain (the public website), served at both it and www.
 export const APPS = [
+  { project: "availo-site", sub: null, alsoWww: true },
   { project: "availo-driver", sub: "app" },
   { project: "availo-gate", sub: "gate" },
   { project: "availo-console", sub: "console" },
@@ -43,6 +46,11 @@ export async function setup({ token, accountId, domain, apiTarget, acmValidation
   if (!zone) throw new Error(`Zone ${domain} not found for this token`);
 
   const upsertCname = async (name, content, proxied = true) => {
+    const clash = ((await cf("GET", `/zones/${zone.id}/dns_records?name=${encodeURIComponent(name)}`)) ?? [])
+      .filter((r) => ["A", "AAAA"].includes(r.type));
+    if (clash.length) {
+      throw new Error(`${name} already has ${clash.map((r) => `${r.type} ${r.content}`).join(", ")}; delete those records in Cloudflare DNS, then run this again`);
+    }
     const existing = (await cf("GET", `/zones/${zone.id}/dns_records?type=CNAME&name=${encodeURIComponent(name)}`)) ?? [];
     const record = { type: "CNAME", name, content, proxied, ttl: 1 };
     if (existing[0]) {
@@ -54,19 +62,21 @@ export async function setup({ token, accountId, domain, apiTarget, acmValidation
     log(`DNS ${name} created → ${content}`);
   };
 
-  for (const { project, sub } of APPS) {
-    const host = `${sub}.${domain}`;
+  for (const { project, sub, alsoWww } of APPS) {
+    const hosts = sub ? [`${sub}.${domain}`] : [domain, ...(alsoWww ? [`www.${domain}`] : [])];
     let p = await cf("GET", `/accounts/${accountId}/pages/projects/${project}`);
     if (!p) {
       p = await cf("POST", `/accounts/${accountId}/pages/projects`, { name: project, production_branch: "main" });
       log(`Pages project ${project} created`);
     } else log(`Pages project ${project} exists`);
     const domains = (await cf("GET", `/accounts/${accountId}/pages/projects/${project}/domains`)) ?? [];
-    if (!domains.some((d) => d.name === host)) {
-      await cf("POST", `/accounts/${accountId}/pages/projects/${project}/domains`, { name: host });
-      log(`Custom domain ${host} attached to ${project}`);
-    } else log(`Custom domain ${host} already attached`);
-    await upsertCname(host, p.subdomain ?? `${project}.pages.dev`);
+    for (const host of hosts) {
+      if (!domains.some((d) => d.name === host)) {
+        await cf("POST", `/accounts/${accountId}/pages/projects/${project}/domains`, { name: host });
+        log(`Custom domain ${host} attached to ${project}`);
+      } else log(`Custom domain ${host} already attached`);
+      await upsertCname(host, p.subdomain ?? `${project}.pages.dev`);
+    }
   }
 
   // The AWS certificate's validation record must not be proxied, or AWS cannot see it.

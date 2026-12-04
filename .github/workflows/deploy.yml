@@ -1,6 +1,6 @@
 name: deploy
 
-# Publishes the driver, gate and console apps to Cloudflare Pages after CI passes on main,
+# Publishes the website (availosolutions.com) and the driver, gate and console apps to Cloudflare Pages after CI passes on main,
 # or by hand. The API deploys itself: Railway builds main (railway.json) once CI is green.
 # Needs the GitHub "production" environment with:
 #   variables  CLOUDFLARE_ACCOUNT_ID, SENTRY_DSN_APPS (optional: error reporting in the apps)
@@ -31,6 +31,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { dir: site, project: availo-site }
           - { dir: web, project: availo-driver }
           - { dir: gate, project: availo-gate }
           - { dir: console, project: availo-console }
