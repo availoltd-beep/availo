@@ -1,5 +1,5 @@
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
-import { HttpStatus, Inject, Injectable } from "@nestjs/common";
+import { HttpStatus, Inject, Injectable, Logger } from "@nestjs/common";
 import type pg from "pg";
 import { APP_CONFIG, type AppConfig } from "../config.js";
 import { CLOCK, type Clock } from "../common/clock.js";
@@ -26,6 +26,8 @@ export class OtpService {
   }
 
   /** Issues a code. The response never reveals whether the number already has an account. */
+  private readonly log = new Logger("Otp");
+
   async request(mobileE164: string): Promise<{ expiresInSeconds: number; resendAfterSeconds: number }> {
     const now = this.clock.now();
     const { rows: [last] } = await this.pool.query<{ created_at: Date }>(
@@ -39,6 +41,7 @@ export class OtpService {
       }
     }
     const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+    let challengeId: string;
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
@@ -50,13 +53,21 @@ export class OtpService {
       );
       await client.query("UPDATE otp_challenge SET code_hash = $2 WHERE id = $1", [c!.id, this.hash(c!.id, code)]);
       await client.query("COMMIT");
+      challengeId = c!.id;
     } catch (err) {
       await client.query("ROLLBACK");
       throw err;
     } finally {
       client.release();
     }
-    await this.sms.send({ to: mobileE164, purpose: "otp", body: `Your Availo code is ${code}. It expires in 5 minutes. Never share it.` });
+    try {
+      await this.sms.send({ to: mobileE164, purpose: "otp", body: `Your Availo code is ${code}. It expires in 5 minutes. Never share it.` });
+    } catch (err) {
+      // A code that never left cannot be used and must not hold up the next attempt.
+      await this.pool.query("DELETE FROM otp_challenge WHERE id = $1", [challengeId]);
+      this.log.error(`OTP SMS not sent: ${(err as Error).message}`);
+      throw new ApiError(HttpStatus.BAD_GATEWAY, "SMS_UNAVAILABLE", "We couldn't send the code by text just now. Try again in a minute.");
+    }
     return { expiresInSeconds: OTP_TTL_SECONDS, resendAfterSeconds: OTP_RESEND_SECONDS };
   }
 

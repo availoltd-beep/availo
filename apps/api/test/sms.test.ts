@@ -224,3 +224,27 @@ describe("Delivery reports without a Termii secret key", () => {
     } finally { await app.close(); }
   });
 });
+
+describe("When the SMS provider refuses an OTP", () => {
+  it("says so plainly, records the failure, and lets the driver try again at once", async () => {
+    const failing = fakeTermii(() => ({ status: 400, body: { message: "Sender ID not approved" } }));
+    const config = loadConfig({ NODE_ENV: "test", DATABASE_URL, ...TERMII_ENV });
+    const sender = new TermiiSmsSender({ apiKey: "k", senderId: "Availo", baseUrl: "https://termii.example", channel: "dnd", fetch: failing.fetch });
+    const mod = await Test.createTestingModule({ imports: [AppModule.forRoot(config, { sms: sender })] }).compile();
+    const app = mod.createNestApplication({ logger: false });
+    await app.init();
+    const pool = new pg.Pool({ connectionString: DATABASE_URL });
+    try {
+      const c = await pool.connect();
+      try { await c.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public"); await migrate(c); await seed(c); } finally { c.release(); }
+      const mobile = SEED.drivers[0]!.mobile;
+      const r = await request(app.getHttpServer()).post("/auth/otp/request").send({ mobile }).expect(502);
+      expect(r.body.error.code).toBe("SMS_UNAVAILABLE");
+      await request(app.getHttpServer()).post("/auth/otp/request").send({ mobile }).expect(502); // not throttled
+      const { rows } = await pool.query("SELECT status, status_detail FROM notification_delivery");
+      expect(rows[0]).toMatchObject({ status: "failed" });
+      expect(rows[0].status_detail).toContain("Sender ID not approved");
+      expect((await pool.query("SELECT count(*)::int AS n FROM otp_challenge")).rows[0].n).toBe(0);
+    } finally { await app.close(); await pool.end(); }
+  });
+});
