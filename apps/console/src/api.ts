@@ -53,3 +53,29 @@ export interface LocationDetail extends Location {
   audit: Array<{ at: string; actor: string; action: string; before: unknown; after: unknown }>;
 }
 export interface Profile { code: string; label: string; allowedPools: PoolKind[]; acceptedUserTypes: string[]; walletUserTypes: string[] }
+
+/** Downloads a file the console is allowed to see (an enquiry attachment) and saves it under its name. */
+export async function download(path: string, filename: string): Promise<void> {
+  let r: Response;
+  try {
+    r = await fetch(BASE + path, { headers: session.token ? { Authorization: `Bearer ${session.token}` } : {} });
+  } catch {
+    throw new ApiError(0, "OFFLINE", "No connection. The file wasn't downloaded.");
+  }
+  if (!r.ok) throw new ApiError(r.status, "ERROR", r.status === 401 ? "Sign in again to download this file." : "The file couldn't be downloaded. Try again.");
+  const url = URL.createObjectURL(await r.blob());
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+export type EnquiryStatus = "new" | "contacted" | "closed";
+export interface EnquiryRow {
+  id: string; reference: string; name: string; organisation: string; propertyType: string; area: string;
+  spaces: number | null; status: EnquiryStatus; createdAt: string; attachments: number;
+}
+export interface Enquiry extends Omit<EnquiryRow, "attachments"> {
+  role: string | null; mobile: string; email: string | null; address: string | null; availability: string | null; message: string | null;
+  statusChangedAt: string | null; statusChangedBy: string | null;
+  attachments: Array<{ id: string; filename: string; contentType: string; sizeBytes: number }>;
+}

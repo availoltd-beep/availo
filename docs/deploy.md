@@ -37,7 +37,7 @@ The domain is `availosolutions.com`, with DNS on Cloudflare. The API is a Docker
    | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` (Railway's private network) |
    | `NODE_ENV` | `production` |
    | `APP_BASE_URL` | `https://app.availosolutions.com` |
-   | `CORS_ORIGINS` | `https://app.availosolutions.com,https://gate.availosolutions.com,https://console.availosolutions.com` |
+   | `CORS_ORIGINS` | `https://availosolutions.com,https://www.availosolutions.com,https://app.availosolutions.com,https://gate.availosolutions.com,https://console.availosolutions.com` |
    | `PAYMENT_FALLBACK_EMAIL_DOMAIN` | `availosolutions.com` |
    | `PAYMENT_JOBS` | `on` |
    | `PASS_KEY_ID` | `1` |

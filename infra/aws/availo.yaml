@@ -319,7 +319,7 @@ Resources:
             - { Name: DB_HOST, Value: !GetAtt Database.Endpoint.Address }
             - { Name: DB_NAME, Value: availo }
             - { Name: APP_BASE_URL, Value: !Sub "https://app.${AppDomain}" }
-            - { Name: CORS_ORIGINS, Value: !Sub "https://app.${AppDomain},https://gate.${AppDomain},https://console.${AppDomain}" }
+            - { Name: CORS_ORIGINS, Value: !Sub "https://${AppDomain},https://www.${AppDomain},https://app.${AppDomain},https://gate.${AppDomain},https://console.${AppDomain}" }
             - { Name: PAYMENT_FALLBACK_EMAIL_DOMAIN, Value: !Ref AppDomain }
             - { Name: PAYMENT_JOBS, Value: "on" }
             - { Name: PASS_KEY_ID, Value: "1" }

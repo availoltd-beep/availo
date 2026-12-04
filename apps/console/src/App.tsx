@@ -6,6 +6,7 @@ import { SignIn } from "./screens/SignIn.js";
 import { Locations } from "./screens/Locations.js";
 import { NewLocation } from "./screens/NewLocation.js";
 import { LocationScreen } from "./screens/Location.js";
+import { Enquiries, EnquiryScreen } from "./screens/Enquiries.js";
 
 export interface Admin { id: string; name: string; role: string }
 
@@ -13,6 +14,12 @@ export interface Admin { id: string; name: string; role: string }
 export function App() {
   const path = usePath();
   const [admin, setAdmin] = useState<Admin | null>(null);
+  const [newEnquiries, setNewEnquiries] = useState(0);
+  // The count of unread enquiries beside the menu link, refreshed on every page change.
+  useEffect(() => {
+    if (!admin) return;
+    api<{ newCount: number }>("GET", "/admin/enquiries").then((r) => setNewEnquiries(r.newCount)).catch(() => undefined);
+  }, [admin, path]);
   const [checked, setChecked] = useState(false);
 
   useEffect(() => {
@@ -29,8 +36,11 @@ export function App() {
   if (!admin) return <SignIn onSignedIn={(a) => { setAdmin(a); navigate("/locations", true); }} />;
 
   const loc = /^\/locations\/([0-9a-f-]{36})$/.exec(path);
+  const enq = /^\/enquiries\/([0-9a-f-]{36})$/.exec(path);
   let screen: ReactNode;
   if (loc) screen = <LocationScreen key={loc[1]} id={loc[1]!} />;
+  else if (enq) screen = <EnquiryScreen key={enq[1]} id={enq[1]!} />;
+  else if (path === "/enquiries") screen = <Enquiries />;
   else if (path === "/locations/new") screen = <NewLocation />;
   else { if (path !== "/locations") queueMicrotask(() => navigate("/locations", true)); screen = <Locations />; }
 
@@ -40,6 +50,7 @@ export function App() {
         <div className="cx-brand"><div className="av-mark" aria-hidden="true">A</div><div><b>Availo</b><small>Operations console</small></div></div>
         <nav className="cx-nav" aria-label="Console">
           <a href="/locations" onClick={go("/locations")} aria-current={path.startsWith("/locations") ? "page" : undefined}><Icon name="building" size={18} />Locations</a>
+          <a href="/enquiries" onClick={go("/enquiries")} aria-current={path.startsWith("/enquiries") ? "page" : undefined}><Icon name="receipt" size={18} />Enquiries{newEnquiries ? <span className="badge" aria-label={`${newEnquiries} new`}>{newEnquiries}</span> : null}</a>
           <span><Icon name="account" size={18} />Accounts<em className="later">Sprint 6</em></span>
           <span><Icon name="alert" size={18} />Incidents<em className="later">Sprint 6</em></span>
           <span><Icon name="receipt" size={18} />Reports<em className="later">Sprint 7</em></span>

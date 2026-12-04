@@ -117,3 +117,22 @@ table.cx-table { width: 100%; border-collapse: collapse; font-size: 14px; }
   .cx-toast { left: 16px; right: 16px; bottom: 16px; }
   .cx-signin form { padding: 22px; }
 }
+/* Enquiries */
+.cx-enq { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.cx-enq.new { background: #FDEBC8; color: #8A5300; }
+.cx-enq.contacted { background: #E3ECFB; color: #1F3B73; }
+.cx-enq.closed { background: #EEF1F6; color: var(--muted); }
+.cx-dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 18px; margin: 0; font-size: 14px; }
+.cx-dl dt { color: var(--muted); font-weight: 600; }
+.cx-dl dd { margin: 0; overflow-wrap: anywhere; }
+.cx-dl a { display: inline-flex; min-height: 32px; align-items: center; }
+.cx-message { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.55; }
+.cx-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.cx-files li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #EEF1F6; min-width: 0; }
+.cx-files li > span { min-width: 0; overflow-wrap: anywhere; }
+.cx-nav .badge { margin-left: auto; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--accent); color: var(--ink); font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+@media (max-width: 900px) {
+  .cx-dl { grid-template-columns: 1fr; gap: 2px; }
+  .cx-dl dd { margin-bottom: 10px; }
+  .cx-dl a { min-height: 44px; }
+}

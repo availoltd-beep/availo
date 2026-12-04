@@ -74,7 +74,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     passKeyId: Number(env.PASS_KEY_ID ?? 1),
     passMasterKey: hex32("PASS_MASTER_KEY", required("PASS_MASTER_KEY", "22".repeat(32))),
     appBaseUrl: required("APP_BASE_URL", "http://localhost:5173"),
-    corsOrigins: (env.CORS_ORIGINS ?? (mode === "production" ? "" : "http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:4173,http://localhost:4174,http://localhost:4175"))
+    corsOrigins: (env.CORS_ORIGINS ?? (mode === "production" ? "" : "http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:5176,http://localhost:4173,http://localhost:4174,http://localhost:4175,http://localhost:4176"))
       .split(",").map((s) => s.trim()).filter(Boolean),
     clockStart: clockStart(env.AVAILO_CLOCK_START, mode),
     payments: payments(env, mode, required),
