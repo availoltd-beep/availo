@@ -38,9 +38,7 @@ async function driverToken(mobile: string): Promise<string> {
 }
 
 async function adminToken(): Promise<string> {
-  const mobile = SEED.admins[0].mobile;
-  await http().post("/auth/otp/request").send({ mobile }).expect(202);
-  const r = await http().post("/admin/auth/verify").send({ mobile, code: lastCode(mobile) });
+  const r = await http().post("/admin/auth/login").send({ username: SEED.admins[0].username, password: SEED.admins[0].password });
   expect(r.status, JSON.stringify(r.body)).toBe(200);
   expect(r.body.status).toBe("mfa_enrolment_required");
   const code = totpAt(fromBase32(r.body.secret as string), stepAt(clock.now()));
@@ -133,11 +131,8 @@ describe("US-139 the console's Locations module", () => {
     await http().get("/admin/locations").expect(401);
     const driver = await driverToken(SEED.drivers[0].mobile);
     await http().get("/admin/locations").set("Authorization", `Bearer ${driver}`).expect(401);
-    const mobile = SEED.drivers[0].mobile;
-    clock.t = new Date(T0.getTime() + 61_000); // past the resend throttle
-    await http().post("/auth/otp/request").send({ mobile }).expect(202);
-    const r = await http().post("/admin/auth/verify").send({ mobile, code: lastCode(mobile) }).expect(403);
-    expect(r.body.error.code).toBe("NOT_AN_ADMIN");
+    // The SMS sign-in that drivers use no longer exists for the console.
+    await http().post("/admin/auth/verify").send({ mobile: SEED.drivers[0].mobile, code: "123456" }).expect(404);
   });
 
   it("sets a new location up from draft to live, and drivers and the gate see it", async () => {

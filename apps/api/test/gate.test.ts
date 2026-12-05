@@ -22,11 +22,13 @@ import { AppModule } from "../src/app.module.js";
 import { loadConfig } from "../src/config.js";
 import { DevSmsSender } from "../src/sms/sms.js";
 import { GateAuthService } from "../src/gate/gate-auth.service.js";
+import { AccountsService } from "../src/admin/accounts.service.js";
 
 const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://postgres@localhost:5432/availo_test";
 // Server and gate device share one clock here; CLOCK_SKEW is tested by moving the device alone.
 const T0 = new Date("2030-01-01T07:00:00Z");
-const ATTENDANT_MOBILE = "+2348110000001";
+const ATTENDANT_USERNAME = "bola.gate";
+const ATTENDANT_PASSWORD = "gate-phone-password-1";
 
 const clock = { t: T0, now() { return this.t; }, advance(s: number) { this.t = new Date(this.t.getTime() + s * 1000); } };
 const sms = new DevSmsSender();
@@ -68,12 +70,11 @@ async function driverBooks(i = 0, start = "2030-01-01T09:00:00+01:00", hours = 3
 
 async function enrolDevice() {
   const gateAuth = app.get(GateAuthService);
-  await gateAuth.createAttendant({ lotId: seeded.lotId, mobile: ATTENDANT_MOBILE, name: "Gate Attendant", createdBy: "test" });
+  await app.get(AccountsService).createAttendant({ id: null, label: "test" }, seeded.lotId, { name: "Gate Attendant", username: ATTENDANT_USERNAME, password: ATTENDANT_PASSWORD });
   const { deviceId, enrolmentCode } = await gateAuth.createDevice({ lotId: seeded.lotId, label: "Gate phone 1", createdBy: "test" });
   const enrolled = (await http().post("/gate/devices/enrol").send({ enrolmentCode }).expect(201)).body;
-  await http().post("/auth/otp/request").send({ mobile: ATTENDANT_MOBILE }).expect(202);
-  const signIn = await http().post("/gate/auth/verify").set("X-Gate-Device", enrolled.deviceToken)
-    .send({ mobile: ATTENDANT_MOBILE, code: lastCode(ATTENDANT_MOBILE) }).expect(200);
+  const signIn = await http().post("/gate/auth/login").set("X-Gate-Device", enrolled.deviceToken)
+    .send({ username: ATTENDANT_USERNAME, password: ATTENDANT_PASSWORD }).expect(200);
   return { deviceId, enrolmentCode, deviceToken: enrolled.deviceToken as string, accessToken: signIn.body.accessToken as string };
 }
 
@@ -123,16 +124,29 @@ describe("Device enrolment and attendant sign-in (US-055)", () => {
     expect(again.body.error.code).toBe("ENROLMENT_INVALID");
   });
 
-  it("signs in only an attendant for this device's lot, and only on an enrolled device", async () => {
+  it("signs in only an attendant for this device's lot, only with the right password, and only on an enrolled device", async () => {
     const d = await enrolDevice();
-    // A driver's number is not an attendant.
-    const driver = SEED.drivers[0]!.mobile;
-    clock.advance(61);
-    await http().post("/auth/otp/request").send({ mobile: driver }).expect(202);
-    const r = await http().post("/gate/auth/verify").set("X-Gate-Device", d.deviceToken).send({ mobile: driver, code: lastCode(driver) }).expect(403);
-    expect(r.body.error.code).toBe("NOT_AN_ATTENDANT_HERE");
-    // No device token, no sign-in.
-    await http().post("/gate/auth/verify").send({ mobile: ATTENDANT_MOBILE, code: "000000" }).expect(401);
+    const login = (username: string, password: string, device: string | null = d.deviceToken) => {
+      const r = http().post("/gate/auth/login");
+      if (device) r.set("X-Gate-Device", device);
+      return r.send({ username, password });
+    };
+    // A wrong password, and an unknown username, get the same answer.
+    expect((await login(ATTENDANT_USERNAME, "not-the-password").expect(401)).body.error.code).toBe("LOGIN_FAILED");
+    expect((await login("nobody-here", ATTENDANT_PASSWORD).expect(401)).body.error.code).toBe("LOGIN_FAILED");
+    // A console administrator is not an attendant.
+    await login(SEED.admins[0].username, SEED.admins[0].password).expect(401);
+    // An attendant at another location cannot sign in on this location's phone.
+    const other = (await pool.query("SELECT id FROM lot WHERE id <> $1 LIMIT 1", [seeded.lotId])).rows[0].id as string;
+    await app.get(AccountsService).createAttendant({ id: null, label: "test" }, other, { name: "Elsewhere", username: "elsewhere.att", password: "another-long-password" });
+    expect((await login("elsewhere.att", "another-long-password").expect(403)).body.error.code).toBe("NOT_AN_ATTENDANT_HERE");
+    // No enrolled device, no sign-in.
+    expect((await login(ATTENDANT_USERNAME, ATTENDANT_PASSWORD, null).expect(401)).body.error.code).toBe("DEVICE_NOT_ENROLLED");
+    // Five wrong passwords lock the account for 15 minutes, even with the right one.
+    for (let i = 0; i < 4; i++) await login(ATTENDANT_USERNAME, "wrong-password").expect(401);
+    expect((await login(ATTENDANT_USERNAME, ATTENDANT_PASSWORD).expect(429)).body.error.code).toBe("LOGIN_LOCKED");
+    clock.advance(15 * 60 + 1);
+    await login(ATTENDANT_USERNAME, ATTENDANT_PASSWORD).expect(200);
   });
 
   it("keeps attendant and driver credentials apart, and binds the session to its device", async () => {

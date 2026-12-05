@@ -76,14 +76,11 @@ export class Device {
     await this.store.setMeta("device", await this.store.seal(r));
   }
 
-  async requestCode(mobile: string): Promise<void> {
-    await call("POST", "/auth/otp/request", { mobile });
-  }
-
-  async signIn(mobile: string, code: string): Promise<void> {
+  /** Attendants sign in with the username and password an administrator set in the console. */
+  async signIn(username: string, password: string): Promise<void> {
     if (!this.creds) throw new Error("Enrol this phone first.");
     const r = await call<{ accessToken: string; expiresIn: number; attendant: { name: string } }>(
-      "POST", "/gate/auth/verify", { mobile, code }, { "X-Gate-Device": this.creds.deviceToken });
+      "POST", "/gate/auth/login", { username, password }, { "X-Gate-Device": this.creds.deviceToken });
     this.session = { accessToken: r.accessToken, attendantName: r.attendant.name, expiresAt: new Date(Date.now() + r.expiresIn * 1000).toISOString() };
     await this.store.setMeta("session", await this.store.seal(this.session));
   }

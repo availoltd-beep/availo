@@ -8,6 +8,7 @@ import { SmsWebhooksController } from "./sms/sms-webhook.controller.js";
 import { HealthController } from "./health/health.controller.js";
 import { EnquiriesController } from "./enquiries/enquiries.controller.js";
 import { EnquiriesService } from "./enquiries/enquiries.service.js";
+import { AccountsService } from "./admin/accounts.service.js";
 import { AuthController } from "./auth/auth.controller.js";
 import { AuthGuard } from "./auth/auth.guard.js";
 import { OtpService } from "./auth/otp.service.js";
@@ -68,6 +69,7 @@ export class AppModule {
         LocationsService,
         AdminAuthService,
         EnquiriesService,
+        AccountsService,
         AdminGuard,
       ],
       exports: [APP_CONFIG, CLOCK],

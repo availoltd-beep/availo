@@ -26,7 +26,7 @@ const SHOTS = process.env.E2E_SCREENSHOTS; // optional folder for screen capture
 // 08:50 in Lagos: the driver books 09:00–12:00, and the gate admits from 08:45.
 const T0 = new Date("2030-01-01T07:50:00Z");
 const DRIVER = { mobile: "8030000001", e164: "+2348030000001", plate: "LND 123 AB" };
-const ATTENDANT = { mobile: "8110000009", e164: "+2348110000009" };
+const ATTENDANT = { username: "bola.gate" };
 
 let firstBoot = 0;
 const fakeNow = () => new Date(T0.getTime() + (Date.now() - firstBoot));
@@ -173,7 +173,7 @@ test("a car is admitted and released at a gate with no network, and the records 
   // ——— Gate phone: enrol, sign in, download passes (online) ———
   const lotId = (await query<{ id: string }>("SELECT id FROM lot WHERE slug = 'unilag'"))[0]!.id;
   const env = { DATABASE_URL: DB_URL, NODE_ENV: "development", AVAILO_CLOCK_START: fakeNow().toISOString() };
-  run("pnpm", ["-s", "gate:admin", "attendant", "add", lotId, ATTENDANT.e164, "Bola Gate"], env);
+  const attendantPassword = /Password \(shown once\): (\S+)/.exec(run("pnpm", ["-s", "gate:admin", "attendant", "add", lotId, ATTENDANT.username, "Bola Gate"], env))![1]!;
   const enrolment = /Enrolment code[^:]*: ([0-9A-Z-]+)/.exec(run("pnpm", ["-s", "gate:admin", "device", "add", lotId, "Gate phone 1"], env))![1]!;
 
   const gateDir = mkdtempSync(path.join(tmpdir(), "availo-gate-"));
@@ -188,9 +188,8 @@ test("a car is admitted and released at a gate with no network, and the records 
   await g.goto("http://localhost:4174/");
   await g.getByLabel("Enrolment code").fill(enrolment);
   await g.getByRole("button", { name: "Enrol phone" }).click();
-  await g.getByLabel("Your mobile number").fill(ATTENDANT.mobile);
-  await g.getByRole("button", { name: "Send code" }).click();
-  await g.getByLabel("Code").fill(await lastCode(ATTENDANT.e164));
+  await g.getByLabel("Username").fill(ATTENDANT.username);
+  await g.getByLabel("Password").fill(attendantPassword);
   await g.getByRole("button", { name: "Sign in" }).click();
   await expect(g.getByText(/^Online/)).toBeVisible();
   await expect(g.locator(".av-stat").filter({ hasText: "Expected today" }).locator("b")).toHaveText("1");

@@ -6,12 +6,13 @@ import { APP_CONFIG, type AppConfig } from "../config.js";
 import { CLOCK, type Clock } from "../common/clock.js";
 import { PG_POOL } from "../common/db.js";
 import { ApiError } from "../common/errors.js";
+import { checkStaffPassword } from "../auth/staff-login.js";
 import { base32, matchTotp, newTotpSecret, otpauthUri } from "./totp.js";
 
 /** A console working session: one shift. */
 export const ADMIN_TOKEN_TTL_SECONDS = 8 * 3600;
-const ADMIN_ROLES = ["ops_admin", "platform_admin"];
-/** Time allowed between the OTP and the authenticator code. */
+export const ADMIN_ROLES = ["ops_admin", "platform_admin"];
+/** Time allowed between the password and the authenticator code. */
 const MFA_TOKEN_TTL_SECONDS = 10 * 60;
 const MFA_MAX_FAILURES = 5;
 const MFA_LOCK_MINUTES = 15;
@@ -51,23 +52,20 @@ export class AdminAuthService {
   private now() { return Math.floor(this.clock.now().getTime() / 1000); }
 
   /**
-   * After the mobile OTP: an active operations or platform administrator still needs the
-   * authenticator code (NFR-SEC-03). On a first sign-in a new secret is issued to enrol;
-   * it only takes effect once a valid code from it is entered.
+   * Username and password (NFR-SEC-03), then the authenticator code. On a first sign-in a new
+   * secret is issued to enrol; it only takes effect once a valid code from it is entered.
    */
-  async afterOtp(mobileE164: string): Promise<AfterOtp> {
-    const { rows: [a] } = await this.pool.query<{ id: string; display_name: string; enrolled: boolean }>(
-      "SELECT id, display_name, totp_enrolled_at IS NOT NULL AS enrolled FROM staff_account WHERE mobile_e164 = $1 AND active AND role = ANY($2::staff_role[])",
-      [mobileE164, ADMIN_ROLES]);
-    if (!a) throw new ApiError(HttpStatus.FORBIDDEN, "NOT_AN_ADMIN", "This number is not an Availo administrator.");
+  async login(username: string, password: string): Promise<AfterOtp> {
+    const a = await checkStaffPassword(this.pool, this.clock.now(), username, password, ADMIN_ROLES);
+    const { rows: [m] } = await this.pool.query<{ enrolled: boolean }>("SELECT totp_enrolled_at IS NOT NULL AS enrolled FROM staff_account WHERE id = $1", [a.id]);
     const now = this.now();
     const mfaToken = await new SignJWT({ typ: "admin_mfa" })
       .setProtectedHeader({ alg: "HS256" }).setSubject(a.id).setIssuedAt(now).setExpirationTime(now + MFA_TOKEN_TTL_SECONDS)
       .sign(this.config.jwtSecret);
-    if (a.enrolled) return { status: "mfa_required", mfaToken };
+    if (m!.enrolled) return { status: "mfa_required", mfaToken };
     const secret = newTotpSecret();
     await this.pool.query("UPDATE staff_account SET totp_secret_ciphertext = $2, totp_last_step = NULL WHERE id = $1 AND totp_enrolled_at IS NULL", [a.id, this.encrypt(secret)]);
-    return { status: "mfa_enrolment_required", mfaToken, secret: base32(secret), otpauthUri: otpauthUri(secret, mobileE164) };
+    return { status: "mfa_enrolment_required", mfaToken, secret: base32(secret), otpauthUri: otpauthUri(secret, a.username) };
   }
 
   /** The authenticator code. Five wrong codes lock the factor for 15 minutes; a code works once. */
@@ -78,7 +76,7 @@ export class AdminAuthService {
       if (payload.typ !== "admin_mfa" || typeof payload.sub !== "string") throw new Error("wrong type");
       staffId = payload.sub;
     } catch {
-      throw new ApiError(HttpStatus.UNAUTHORIZED, "MFA_EXPIRED", "That sign-in has expired. Start again with your mobile number.");
+      throw new ApiError(HttpStatus.UNAUTHORIZED, "MFA_EXPIRED", "That sign-in has expired. Start again with your username and password.");
     }
     const c = await this.pool.connect();
     try {
@@ -88,7 +86,7 @@ export class AdminAuthService {
                 totp_last_step AS last_step, totp_failures AS failures, coalesce(totp_locked_until > $3, false) AS locked
            FROM staff_account WHERE id = $1 AND active AND role = ANY($2::staff_role[]) FOR UPDATE`,
         [staffId, ADMIN_ROLES, this.clock.now()]);
-      if (!a || !a.secret) throw new ApiError(HttpStatus.UNAUTHORIZED, "MFA_EXPIRED", "That sign-in has expired. Start again with your mobile number.");
+      if (!a || !a.secret) throw new ApiError(HttpStatus.UNAUTHORIZED, "MFA_EXPIRED", "That sign-in has expired. Start again with your username and password.");
       if (a.locked) throw new ApiError(HttpStatus.TOO_MANY_REQUESTS, "MFA_LOCKED", `Too many wrong codes. Try again in ${MFA_LOCK_MINUTES} minutes.`);
       const step = matchTotp(this.decrypt(a.secret), code.trim(), this.clock.now(), a.last_step === null ? null : Number(a.last_step));
       if (step === null) {

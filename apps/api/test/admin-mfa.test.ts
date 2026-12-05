@@ -22,11 +22,10 @@ let app: INestApplication;
 
 const http = () => request(app.getHttpServer());
 const ADMIN = SEED.admins[0].mobile;
-const lastCode = (m: string) => /\b(\d{6})\b/.exec(sms.lastTo(m)?.body ?? "")?.[1] ?? "";
 
-async function otp(mobile = ADMIN) {
-  await http().post("/auth/otp/request").send({ mobile }).expect(202);
-  return http().post("/admin/auth/verify").send({ mobile, code: lastCode(mobile) }).expect(200);
+/** Step one of console sign-in: username and password. (Named for the step it replaced.) */
+async function otp() {
+  return http().post("/admin/auth/login").send({ username: SEED.admins[0].username, password: SEED.admins[0].password }).expect(200);
 }
 const codeFor = (secret: string, offset = 0) => totpAt(fromBase32(secret), stepAt(clock.now()) + offset);
 

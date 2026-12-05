@@ -160,12 +160,11 @@ async function setup() {
   // The runs fall on consecutive days, Sunday included; open the lot every day so opening hours (US-011) never decide a run.
   await one("INSERT INTO opening_hours (lot_id, weekday, opens_min, closes_min) VALUES ($1, 0, 360, 1260) ON CONFLICT DO NOTHING", [lotId]);
   const env = { DATABASE_URL: DB_URL, NODE_ENV: "development", AVAILO_CLOCK_START: now().toISOString() };
-  run("pnpm", ["-s", "gate:admin", "attendant", "add", lotId, "+2348119990001", "Demo Attendant"], env);
+  const attendantPassword = /Password \(shown once\): (\S+)/.exec(run("pnpm", ["-s", "gate:admin", "attendant", "add", lotId, "demo.attendant", "Demo Attendant"], env))![1]!;
   const enrolment = /Enrolment code[^:]*: ([0-9A-Z-]+)/.exec(run("pnpm", ["-s", "gate:admin", "device", "add", lotId, "Demo gate phone"], env))![1]!;
 
   const device = await ok<{ deviceToken: string }>("POST", "/gate/devices/enrol", { enrolmentCode: enrolment });
-  await ok("POST", "/auth/otp/request", { mobile: "+2348119990001" });
-  const signIn = await ok<{ accessToken: string }>("POST", "/gate/auth/verify", { mobile: "+2348119990001", code: await code("+2348119990001") }, { "X-Gate-Device": device.deviceToken });
+  const signIn = await ok<{ accessToken: string }>("POST", "/gate/auth/login", { username: "demo.attendant", password: attendantPassword }, { "X-Gate-Device": device.deviceToken });
 
   globalThis.indexedDB = new IDBFactory();
   const link = new GateLink(signIn.accessToken, device.deviceToken);

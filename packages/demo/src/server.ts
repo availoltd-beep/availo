@@ -47,8 +47,9 @@ const iso = (d: Date) => d.toISOString();
 
 export const DEMO = {
   enrolmentCode: "DEMO1-GATE1",
-  attendant: { mobile: "+2348030000099", name: "Bola Gate" },
-  admin: { mobile: "+2348030000090", name: "Operations Admin" },
+  // The demo is a stand-in in the browser, so these passwords are plain demo values, never real ones.
+  attendant: { username: "bola.gate", password: "gate-demo-password", name: "Bola Gate" },
+  admin: { username: "admin", password: "availo-dev-password", name: "Operations Admin" },
   drivers: [
     { name: "Adaeze Okafor", mobile: "+2348030000001", staffNo: "UNILAG-S-0001", plate: "LND123AB", credit: 500_000 },
     { name: "Tunde Bakare", mobile: "+2348030000002", staffNo: "UNILAG-S-0002", plate: "KJA456CD", credit: 300_000 },
@@ -99,7 +100,7 @@ export function freshDb(): Db {
       { id: uuid(), lotId: unilag, rate: 50_000, fee: 0, minHours: 1, maxHours: 12, at },
       { id: uuid(), lotId: hotel, rate: 70_000, fee: 0, minHours: 1, maxHours: 12, at },
     ],
-    admins: [{ id: uuid(), ...DEMO.admin }],
+    admins: [{ id: uuid(), ...DEMO.admin, role: "platform_admin", status: "active", createdAt: at, lastLoginAt: null }],
     audit: [],
     rules: {
       staff: { walletEnabled: true, requiresId: true, label: "Staff number" },
@@ -109,7 +110,7 @@ export function freshDb(): Db {
     users: [], vehicles: [], wallet: [], reservations: [], holds: [], payments: [], provider: {}, passes: [], sessions: [], gateEvents: [],
     otps: {}, tokens: {},
     // The demo gate starts enrolled-ready at SCIAN, the live pilot.
-    attendants: [{ id: uuid(), ...DEMO.attendant, lotId: scian }],
+    attendants: [{ id: uuid(), ...DEMO.attendant, lotId: scian, active: true, lastLoginAt: null }],
     devices: [{ id: uuid(), label: "Gate phone 1", code: DEMO.enrolmentCode, token: null, lotId: scian, revoked: false, at }],
     sms: [], lastPassShown: null,
   };
@@ -159,7 +160,7 @@ export class DemoServer {
     const before = JSON.stringify(this.db);
     try {
       const body = await this.dispatch(m, p, b, q, req.headers);
-      const status = m === "POST" && (/^\/(registrations|reservations|checkouts|top-ups|admin\/locations)$/.test(p) || /^\/admin\/locations\/[^/]+\/(tariffs|devices|attendants)$/.test(p)) ? 201 : p === "/auth/otp/request" ? 202 : 200;
+      const status = m === "POST" && (/^\/(registrations|reservations|checkouts|top-ups|admin\/locations)$/.test(p) || /^\/admin\/locations\/[^/]+\/(tariffs|devices|attendants)$/.test(p) || p === "/admin/auth/register") ? 201 : p === "/auth/otp/request" ? 202 : 200;
       return { status, body };
     } catch (e) {
       if (e instanceof Fail) return { status: e.status, body: { error: { code: e.code, message: e.message, ...e.detail } } };
@@ -181,11 +182,13 @@ export class DemoServer {
     if (m === "GET" && p === "/locations") return this.locationList(false);
     if (m === "GET" && (x = /^\/locations\/([^/]+)$/.exec(p))) { const l = this.locationView(x[1]!); if (l.status === "draft") return notFound(); return l; }
     // ——— Console (US-139) ———
-    if (m === "POST" && p === "/admin/auth/verify") return this.adminSignIn(String(b.mobile ?? ""), String(b.code ?? ""));
+    if (m === "POST" && p === "/admin/auth/login") return this.adminSignIn(String(b.username ?? ""), String(b.password ?? ""));
+    if (m === "POST" && p === "/admin/auth/register") return this.adminRegister(b);
+    if (m === "GET" && p.startsWith("/admin/auth/reset/")) throw new Fail(410, "RESET_LINK_INVALID", "This reset link has expired or has already been used. Ask a platform administrator for a new one.");
     if (p.startsWith("/admin/")) return this.admin(m, p, b, h);
     // ——— Gate ———
     if (m === "POST" && p === "/gate/devices/enrol") return this.enrol(String(b.enrolmentCode ?? ""));
-    if (m === "POST" && p === "/gate/auth/verify") return this.attendantSignIn(String(b.mobile ?? ""), String(b.code ?? ""), h["x-gate-device"]);
+    if (m === "POST" && p === "/gate/auth/login") return this.attendantSignIn(String(b.username ?? ""), String(b.password ?? ""), h["x-gate-device"]);
     if (m === "GET" && p === "/gate/cache") return this.gateCache(this.attendant(h));
     if (m === "POST" && p === "/gate/events") { this.attendant(h); return this.gateEvents((b.events ?? []) as GateEventIn[]); }
     // ——— Driver ———
@@ -369,14 +372,41 @@ export class DemoServer {
 
   // ——— Console (US-139) ———
 
-  private adminSignIn(raw: string, code: string) {
-    const mobile = this.mobile(raw);
-    this.checkOtp(mobile, code);
-    const a = this.db.admins.find((x) => x.mobile === mobile);
-    if (!a) throw new Fail(403, "NOT_AN_ADMIN", "This number is not an Availo administrator.");
+  private adminSignIn(rawUsername: string, password: string) {
+    const username = rawUsername.trim().toLowerCase();
+    const a = this.db.admins.find((x) => x.username === username);
+    if (!a || a.password !== password) throw new Fail(401, "LOGIN_FAILED", "That username and password don't match.");
+    if (a.status === "pending") throw new Fail(403, "ACCOUNT_PENDING", "Your account is waiting for a platform administrator to approve it.");
+    if (a.status === "off") throw new Fail(403, "ACCOUNT_DISABLED", "This account has been switched off. Ask a platform administrator.");
+    a.lastLoginAt = iso(new Date());
+    // The demo skips the authenticator step; the real console asks for it after the password.
     const accessToken = `c.${hex(16)}`;
     this.db.tokens[accessToken] = { userId: a.id, kind: "admin", expiresAt: iso(new Date(Date.now() + 8 * 3_600_000)) };
-    return { accessToken, expiresIn: 28_800, admin: { id: a.id, name: a.name, role: "platform_admin" } };
+    return { accessToken, expiresIn: 28_800, admin: { id: a.id, name: a.name, role: a.role } };
+  }
+
+  private adminRegister(b: Record<string, unknown>) {
+    const username = String(b.username ?? "").trim().toLowerCase(), name = String(b.name ?? "").trim(), password = String(b.password ?? "");
+    const fields: Array<{ path: string; message: string }> = [];
+    if (!name) fields.push({ path: "name", message: "Enter your name." });
+    if (!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(username)) fields.push({ path: "username", message: "Use 3–40 letters, numbers, dots, dashes or underscores." });
+    if (password.length < 10) fields.push({ path: "password", message: "Use at least 10 characters." });
+    if (fields.length) throw new Fail(400, "VALIDATION_FAILED", "Some fields need correcting.", { fields });
+    if (this.staffUsernameTaken(username)) throw new Fail(409, "USERNAME_TAKEN", "That username is taken.", { fields: [{ path: "username", message: "That username is taken. Try another." }] });
+    this.db.admins.push({ id: uuid(), username, password, name, email: String(b.email ?? "").trim() || null, role: "ops_admin", status: "pending", createdAt: iso(new Date()), lastLoginAt: null });
+    return { status: "pending" };
+  }
+
+  private staffUsernameTaken(username: string) {
+    return this.db.admins.some((x) => x.username === username) || this.db.attendants.some((x) => x.username === username);
+  }
+
+  private accountList() {
+    const order = { pending: 0, active: 1, off: 2 };
+    return [...this.db.admins].sort((x, y) => order[x.status] - order[y.status]).map((x) => ({
+      id: x.id, username: x.username, name: x.name, email: x.email ?? null, role: x.role, status: x.status, active: x.status === "active", pending: x.status === "pending",
+      createdAt: x.createdAt, lastLoginAt: x.lastLoginAt, authenticator: false, hasPassword: true,
+    }));
   }
 
   private audit(lotId: string, actor: string, action: string, before: unknown, after: unknown) {
@@ -398,9 +428,39 @@ export class DemoServer {
     const t = this.db.tokens[(h.authorization ?? "").replace(/^Bearer /, "")];
     const a = t?.kind === "admin" && Date.parse(t.expiresAt) > Date.now() ? this.db.admins.find((x) => x.id === t.userId) : undefined;
     if (!a) throw new Fail(401, "UNAUTHENTICATED", "Sign in to the console again.");
-    const actor = `${a.name} (platform_admin)`;
+    const actor = `${a.name} (${a.role})`;
     let x: RegExpExecArray | null;
-    if (m === "GET" && p === "/admin/me") return { id: a.id, name: a.name, role: "platform_admin" };
+    if (m === "GET" && p === "/admin/me") return { id: a.id, name: a.name, role: a.role };
+    if (p.startsWith("/admin/accounts")) {
+      if (a.role !== "platform_admin") throw new Fail(403, "PLATFORM_ADMIN_ONLY", "Only platform administrators can manage accounts.");
+      if (m === "GET" && p === "/admin/accounts") return this.accountList();
+      if (m === "POST" && (x = /^\/admin\/accounts\/([^/]+)\/([a-z-]+)$/.exec(p))) {
+        const t2 = this.db.admins.find((y) => y.id === x![1]);
+        if (!t2) return notFound();
+        const action = x[2]!;
+        if (action === "reset-link") return { link: "https://console.availosolutions.com/reset?token=demo-only", expiresAt: iso(new Date(Date.now() + 86_400_000)), username: t2.username };
+        if ((action === "deactivate" || action === "role") && t2.id === a.id) throw new Fail(409, "NOT_YOURSELF", "You can't change your own account here.");
+        if (action === "approve") { t2.status = "active"; t2.role = b.role === "platform_admin" ? "platform_admin" : "ops_admin"; }
+        else if (action === "reject") this.db.admins = this.db.admins.filter((y) => y.id !== t2.id);
+        else if (action === "deactivate") t2.status = "off";
+        else if (action === "reactivate") t2.status = "active";
+        else if (action === "role") t2.role = b.role === "platform_admin" ? "platform_admin" : "ops_admin";
+        else if (action !== "reset-authenticator") return notFound();
+        return this.accountList();
+      }
+      return notFound();
+    }
+    if (m === "POST" && (x = /^\/admin\/attendants\/([^/]+)\/(password|deactivate|reactivate)$/.exec(p))) {
+      const s3 = this.db.attendants.find((y) => y.id === x![1]);
+      if (!s3) return notFound();
+      if (x[2] === "password") {
+        const pw = String(b.password ?? "");
+        if (pw.length < 10) throw new Fail(400, "VALIDATION_FAILED", "Some fields need correcting.", { fields: [{ path: "password", message: "Use at least 10 characters." }] });
+        s3.password = pw;
+      } else s3.active = x[2] === "reactivate";
+      this.audit(s3.lotId, actor, `attendant.${x[2]}`, null, { username: s3.username });
+      return { ok: true };
+    }
     if (m === "GET" && p === "/admin/profiles") return Object.entries(PROFILES).map(([code, pr]) => ({ code, label: pr.label, allowedPools: pr.allowed, acceptedUserTypes: pr.accepted, walletUserTypes: pr.wallet }));
     if (m === "GET" && p === "/admin/locations") {
       const todayWat = (d: number) => new Date(d + 3_600_000).toISOString().slice(0, 10);
@@ -446,7 +506,7 @@ export class DemoServer {
       return {
         ...this.locationView(id), readiness: this.readiness(id),
         devices: this.db.devices.filter((d) => d.lotId === id).map((d) => ({ id: d.id, label: d.label, state: d.revoked ? "revoked" : d.token ? "enrolled" : "awaiting enrolment", createdAt: d.at })),
-        attendants: this.db.attendants.filter((s) => s.lotId === id).map((s) => ({ id: s.id, name: s.name, mobile: s.mobile, active: true })),
+        attendants: this.db.attendants.filter((s) => s.lotId === id).map((s) => ({ id: s.id, name: s.name, username: s.username, active: s.active, lastLoginAt: s.lastLoginAt })),
         audit: [...this.db.audit].filter((e) => e.lotId === id).reverse(),
       };
     }
@@ -513,11 +573,15 @@ export class DemoServer {
       return { deviceId: d.id, enrolmentCode: code };
     }
     if (m === "POST" && rest === "/attendants") {
-      const mobile = this.mobile(String(b.mobile ?? ""));
-      if (this.db.attendants.some((s) => s.mobile === mobile) || this.db.admins.some((s) => s.mobile === mobile)) throw new Fail(409, "ALREADY_STAFF", "That number already belongs to a staff account.");
-      const s2 = { id: uuid(), mobile, name: String(b.name ?? "").trim() || "Attendant", lotId: id };
+      const username = String(b.username ?? "").trim().toLowerCase(), password = String(b.password ?? "");
+      const fields: Array<{ path: string; message: string }> = [];
+      if (!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(username)) fields.push({ path: "username", message: "Use 3–40 letters, numbers, dots, dashes or underscores." });
+      if (password.length < 10) fields.push({ path: "password", message: "Use at least 10 characters." });
+      if (fields.length) throw new Fail(400, "VALIDATION_FAILED", "Some fields need correcting.", { fields });
+      if (this.staffUsernameTaken(username)) throw new Fail(409, "USERNAME_TAKEN", "That username is taken. Try another.");
+      const s2 = { id: uuid(), username, password, name: String(b.name ?? "").trim() || "Attendant", lotId: id, active: true, lastLoginAt: null };
       this.db.attendants.push(s2);
-      this.audit(id, actor, "attendant.create", null, { name: s2.name });
+      this.audit(id, actor, "attendant.create", null, { name: s2.name, username });
       return { id: s2.id };
     }
     return notFound();
@@ -807,13 +871,14 @@ export class DemoServer {
     return { deviceId: d.id, deviceToken: d.token, lotId: d.lotId };
   }
 
-  private attendantSignIn(raw: string, code: string, deviceToken?: string) {
+  private attendantSignIn(rawUsername: string, password: string, deviceToken?: string) {
     const d = this.db.devices.find((x) => x.token && x.token === deviceToken && !x.revoked);
     if (!d) throw new Fail(401, "DEVICE_NOT_ENROLLED", "Enrol this phone as a gate device first.");
-    const mobile = this.mobile(raw);
-    const a = this.db.attendants.find((x) => x.mobile === mobile);
-    this.checkOtp(mobile, code);
-    if (!a || a.lotId !== d.lotId) throw new Fail(403, "NOT_AN_ATTENDANT_HERE", "This number is not an attendant for this device's location.");
+    const a = this.db.attendants.find((x) => x.username === rawUsername.trim().toLowerCase());
+    if (!a || a.password !== password) throw new Fail(401, "LOGIN_FAILED", "That username and password don't match.");
+    if (!a.active) throw new Fail(403, "ACCOUNT_DISABLED", "This account has been switched off. Ask your supervisor.");
+    if (a.lotId !== d.lotId) throw new Fail(403, "NOT_AN_ATTENDANT_HERE", "You're not an attendant at this phone's location.");
+    a.lastLoginAt = iso(new Date());
     const accessToken = `t.${hex(16)}`;
     this.db.tokens[accessToken] = { userId: a.id, kind: "attendant", deviceId: d.id, expiresAt: iso(new Date(Date.now() + 12 * 3_600_000)) };
     return { accessToken, expiresIn: 43_200, attendant: { id: a.id, name: a.name }, lotId: d.lotId };

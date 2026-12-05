@@ -49,7 +49,7 @@ export interface LocationRow extends Location { devices: number; attendants: num
 export interface LocationDetail extends Location {
   readiness: string[];
   devices: Array<{ id: string; label: string; state: string; createdAt: string }>;
-  attendants: Array<{ id: string; name: string; mobile: string; active: boolean }>;
+  attendants: Array<{ id: string; name: string; username: string | null; active: boolean; lastLoginAt: string | null }>;
   audit: Array<{ at: string; actor: string; action: string; before: unknown; after: unknown }>;
 }
 export interface Profile { code: string; label: string; allowedPools: PoolKind[]; acceptedUserTypes: string[]; walletUserTypes: string[] }

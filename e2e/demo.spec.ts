@@ -74,9 +74,8 @@ test("the demo: choose a location, pay at checkout, scan offline with zone direc
   // Gate (enrolled to SCIAN): enrol, sign in, then verify with no signal and see the zone (US-138).
   await g.getByLabel("Enrolment code").fill("DEMO1-GATE1");
   await g.getByRole("button", { name: "Enrol phone" }).click();
-  await g.getByLabel("Your mobile number").fill("8030000099");
-  await g.getByRole("button", { name: "Send code" }).click();
-  await g.getByLabel("Code").fill(await code(page));
+  await g.getByLabel("Username").fill("bola.gate");
+  await g.getByLabel("Password").fill("gate-demo-password");
   await g.getByRole("button", { name: "Sign in" }).click();
   await expect(g.getByText("Open-field private property", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Gate signal: on" }).click();
@@ -104,10 +103,9 @@ test("the demo: choose a location, pay at checkout, scan offline with zone direc
   await expect(page.frameLocator("#driver").getByRole("link", { name: "Reserve here" })).toBeVisible();
 
   // Console: sign in and see the three locations (US-139).
-  await c.getByLabel("Mobile number").fill("8030000090");
-  await c.getByRole("button", { name: "Send code" }).click();
-  await c.getByLabel(/Code sent/).fill(await code(page));
-  await c.getByRole("button", { name: "Sign in" }).click();
+  await c.getByLabel("Username").fill("admin");
+  await c.getByLabel("Password").fill("availo-dev-password");
+  await c.getByRole("button", { name: "Continue" }).click();
   await expect(c.getByRole("heading", { name: "Locations" })).toBeVisible();
   await expect(c.getByText("Hotel partner car park")).toBeVisible();
   await shot(page, "demo-2-console");

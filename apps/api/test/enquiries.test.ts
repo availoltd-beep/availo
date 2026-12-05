@@ -37,11 +37,8 @@ function form(fields: Record<string, string> = {}, ip = "198.51.100.7") {
   for (const [k, v] of Object.entries(all)) r.field(k, v);
   return r;
 }
-const lastCode = (m: string) => /\b(\d{6})\b/.exec(sms.lastTo(m)?.body ?? "")?.[1] ?? "";
 async function adminToken() {
-  const mobile = SEED.admins[0].mobile;
-  await http().post("/auth/otp/request").send({ mobile }).expect(202);
-  const r = await http().post("/admin/auth/verify").send({ mobile, code: lastCode(mobile) }).expect(200);
+  const r = await http().post("/admin/auth/login").send({ username: SEED.admins[0].username, password: SEED.admins[0].password }).expect(200);
   const m = await http().post("/admin/auth/mfa").send({ mfaToken: r.body.mfaToken, code: totpAt(fromBase32(r.body.secret), stepAt(clock.now())) }).expect(200);
   return m.body.accessToken as string;
 }

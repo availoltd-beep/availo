@@ -25,7 +25,7 @@ export interface Db {
   }>;
   pools: Array<{ id: string; lotId: string; kind: PoolKind; capacity: number }>;
   tariffs: Array<{ id: string; lotId: string; rate: number; fee: number; minHours: number; maxHours: number; at: string }>;
-  admins: Array<{ id: string; mobile: string; name: string }>;
+  admins: Array<{ id: string; username: string; password: string; name: string; email?: string | null; role: "ops_admin" | "platform_admin"; status: "pending" | "active" | "off"; createdAt: string; lastLoginAt: string | null }>;
   audit: Array<{ lotId: string; at: string; actor: string; action: string; before: unknown; after: unknown }>;
   rules: Record<string, { walletEnabled: boolean; requiresId: boolean; label: string }>;
   users: Array<{ id: string; mobile: string; name: string; userType: "staff" | "student" | "guest"; campusId: string | null; email: string | null; state: "verified" }>;
@@ -53,7 +53,7 @@ export interface Db {
   gateEvents: Array<{ id: string; kind: string; method: string; passId: string | null; flags: string[]; occurredAt: string; recordedOffline: boolean; receivedAt: string }>;
   otps: Record<string, { code: string; expiresAt: string }>;
   tokens: Record<string, { userId: string; kind: "access" | "refresh" | "registration" | "attendant" | "admin"; mobile?: string; deviceId?: string; expiresAt: string }>;
-  attendants: Array<{ id: string; mobile: string; name: string; lotId: string }>;
+  attendants: Array<{ id: string; username: string; password: string; name: string; lotId: string; active: boolean; lastLoginAt: string | null }>;
   devices: Array<{ id: string; label: string; code: string; token: string | null; lotId: string; revoked: boolean; at: string }>;
   sms: Array<{ id: number; to: string; body: string; at: string }>;
   lastPassShown: string | null;

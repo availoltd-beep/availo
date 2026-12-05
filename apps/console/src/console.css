@@ -136,3 +136,24 @@ table.cx-table { width: 100%; border-collapse: collapse; font-size: 14px; }
   .cx-dl dd { margin-bottom: 10px; }
   .cx-dl a { min-height: 44px; }
 }
+/* Sign-in links and Accounts */
+.cx-signin-links { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.cx-signin p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.cx-accounts { list-style: none; margin: 0; padding: 0; }
+.cx-accounts li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid #EEF1F6; flex-wrap: wrap; }
+.cx-accounts li:last-child { border-bottom: 0; }
+.cx-accounts li > div:first-child { display: grid; gap: 2px; min-width: 0; }
+.cx-accounts li.off b { color: var(--muted); }
+.cx-accounts .muted { font-size: 13px; }
+.cx-link-card { border: 2px solid var(--accent); }
+.cx-copy { display: flex; gap: 8px; }
+.cx-copy input { flex: 1; min-width: 0; height: 44px; border: 1.5px solid var(--field-border, #C9D1E2); border-radius: 10px; padding: 0 12px; font: 13px ui-monospace, monospace; }
+@media (max-width: 900px) {
+  .cx-accounts li { flex-direction: column; align-items: stretch; }
+  .cx-accounts .cx-actions .av-btn { flex: 1 1 auto; }
+  .cx-copy { flex-direction: column; }
+}
+.cx-inline-form { display: grid; gap: 8px; width: 100%; max-width: 420px; }
+.cx-sub { margin: 8px 0 0; font-size: 15px; font-weight: 800; }
+.cx-link-card code { font: 600 14px ui-monospace, monospace; background: #F4F6FB; padding: 2px 6px; border-radius: 6px; }
+.cx-link-card { display: grid; gap: 6px; }

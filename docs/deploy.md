@@ -54,8 +54,9 @@ The domain is `availosolutions.com`, with DNS on Cloudflare. The API is a Docker
 6. **Cloudflare.** Create the GitHub `production` environment (variable `CLOUDFLARE_ACCOUNT_ID`, secret `CLOUDFLARE_API_TOKEN` with Account › Cloudflare Pages › Edit, Zone › DNS › Edit, Zone › Zone Settings › Edit). Run the `cloudflare-setup` workflow with **ssl_mode = full** (Railway requires Full, not Full (strict)) and `api_target` empty.
 7. **Deploy.** Merge to `main` (or run `deploy` for the apps). Check `https://api.availosolutions.com/health`.
 8. **First administrator and SCIAN.** With the Railway CLI, in your clone: `railway link`, then
-   `railway ssh --service api -- sh -c 'ADMIN_MOBILE=<your mobile> ADMIN_NAME="<your name>" node_modules/.bin/tsx packages/db/src/seed-production.ts'`.
-   Sign in at `console.availosolutions.com`; the first sign-in sets up your authenticator app. Then set SCIAN's hours, bays, zones and rate, and add the gate phone and attendants.
+   `railway ssh --service api -- sh -c 'ADMIN_USERNAME=<username> ADMIN_NAME="<your name>" node_modules/.bin/tsx packages/db/src/seed-production.ts'`,
+   then `railway ssh --service api -- node_modules/.bin/tsx apps/api/src/cli/gate-admin.ts admin login-link <username>` and open the link it prints to choose your password (one use, 24 hours).
+   Sign in at `console.availosolutions.com` with username and password; the first sign-in sets up your authenticator app. Then set SCIAN's hours, bays, zones and rate, and add the gate phone and attendants (each attendant gets a username and password you set on the location's Gate tab).
 9. **Providers.** Paystack webhook `https://api.availosolutions.com/webhooks/paystack`. Termii delivery-report webhook `https://api.availosolutions.com/webhooks/termii`.
 
 ## Afterwards
@@ -63,7 +64,10 @@ The domain is `availosolutions.com`, with DNS on Cloudflare. The API is a Docker
 - Every merge to `main` that passes CI deploys the API (Railway) and the apps (Cloudflare).
 - Changing a secret: edit the variable in Railway; it redeploys.
 - Logs: the `api` service's Deployments → Logs. Railway's health check runs at deploy only, so add an uptime monitor on `https://api.availosolutions.com/health`.
-- Lost authenticator: `railway ssh --service api -- node_modules/.bin/tsx apps/api/src/cli/gate-admin.ts admin mfa-reset <mobile> "<reason>"` (audited).
+- Staff sign-in: console and gate use username and password; only the driver app uses SMS codes. New console accounts ask for access on the sign-in page and wait for a platform admin to approve them under **Accounts**.
+- Forgotten console password: a platform admin opens **Accounts → Reset password** and sends the one-time link (24 hours). If no platform admin can sign in: `railway ssh --service api -- node_modules/.bin/tsx apps/api/src/cli/gate-admin.ts admin login-link <username or mobile> [new-username]`.
+- Forgotten attendant password: change it on the location's Gate tab.
+- Lost authenticator: **Accounts → Reset authenticator**, or `railway ssh --service api -- node_modules/.bin/tsx apps/api/src/cli/gate-admin.ts admin mfa-reset <username or mobile> "<reason>"` (audited).
 - Database restore: Postgres service → Backups → restore a snapshot, or **restore to a point in time** (creates a new database service alongside the old one).
 
 ## Moving to AWS later

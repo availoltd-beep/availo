@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomInt } from "node:crypto";
 import { HttpStatus, Inject, Injectable } from "@nestjs/common";
 import { SignJWT, jwtVerify } from "jose";
 import type pg from "pg";
-import { normaliseNigerianMobile } from "@availo/shared";
+import { checkStaffPassword } from "../auth/staff-login.js";
 import { APP_CONFIG, type AppConfig } from "../config.js";
 import { CLOCK, type Clock } from "../common/clock.js";
 import { PG_POOL } from "../common/db.js";
@@ -26,16 +26,7 @@ export class GateAuthService {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  // ——— Administration (console arrives in sprint 6; a CLI calls these until then) ———
-
-  async createAttendant(input: { mobile: string; name: string; lotId: string; createdBy: string }): Promise<string> {
-    const m = normaliseNigerianMobile(input.mobile);
-    if (!m.ok) throw new Error("Not a Nigerian mobile number");
-    const { rows: [r] } = await this.pool.query<{ id: string }>(
-      `INSERT INTO staff_account (mobile_e164, display_name, role, lot_id, created_by) VALUES ($1, $2, 'attendant', $3, $4) RETURNING id`,
-      [m.e164, input.name, input.lotId, input.createdBy]);
-    return r!.id;
-  }
+  // ——— Administration (the console calls these; attendants are created by AccountsService) ———
 
   /** Creates a device slot and its one-time enrolment code, shown once to the administrator. */
   async createDevice(input: { lotId: string; label: string; createdBy: string }): Promise<{ deviceId: string; enrolmentCode: string }> {
@@ -74,13 +65,15 @@ export class GateAuthService {
     return d ? { id: d.id, lotId: d.lot_id, revoked: d.revoked_at !== null } : null;
   }
 
-  /** After OTP: an active attendant for this device's lot, on an enrolled, unrevoked device. */
-  async signIn(mobileE164: string, device: DeviceRecord): Promise<{ accessToken: string; expiresIn: number; attendant: { id: string; name: string }; lotId: string }> {
+  /**
+   * An attendant's username and password, on an enrolled, unrevoked phone for the same location
+   * (OD-14). The phone's enrolment is what stops the details working from just any device.
+   */
+  async login(username: string, password: string, device: DeviceRecord): Promise<{ accessToken: string; expiresIn: number; attendant: { id: string; name: string }; lotId: string }> {
     if (device.revoked) throw new ApiError(HttpStatus.FORBIDDEN, "DEVICE_REVOKED", "This device is no longer authorised. Its gate data has been removed.");
-    const { rows: [a] } = await this.pool.query<{ id: string; display_name: string; lot_id: string }>(
-      "SELECT id, display_name, lot_id FROM staff_account WHERE mobile_e164 = $1 AND role = 'attendant' AND active", [mobileE164]);
-    if (!a || a.lot_id !== device.lotId) {
-      throw new ApiError(HttpStatus.FORBIDDEN, "NOT_AN_ATTENDANT_HERE", "This number is not an attendant for this device's lot.");
+    const a = await checkStaffPassword(this.pool, this.clock.now(), username, password, ["attendant"]);
+    if (a.lot_id !== device.lotId) {
+      throw new ApiError(HttpStatus.FORBIDDEN, "NOT_AN_ATTENDANT_HERE", "You're not an attendant at this phone's location. Ask the operations team.");
     }
     const now = Math.floor(this.clock.now().getTime() / 1000);
     const accessToken = await new SignJWT({ typ: "attendant", did: device.id, lot: device.lotId })

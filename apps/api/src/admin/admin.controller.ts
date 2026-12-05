@@ -1,20 +1,15 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Inject, Param, ParseUUIDPipe, Patch, Post, Put, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, HttpStatus, Inject, Param, ParseUUIDPipe, Patch, Post, Put, Req, UseGuards } from "@nestjs/common";
+import type { Request } from "express";
 import type pg from "pg";
 import { z } from "zod";
-import { normaliseNigerianMobile } from "@availo/shared";
-import { OtpService } from "../auth/otp.service.js";
 import { PG_POOL } from "../common/db.js";
 import { ApiError } from "../common/errors.js";
 import { validate } from "../common/validate.js";
 import { GateAuthService } from "../gate/gate-auth.service.js";
 import { LocationsService, type Actor } from "../locations/locations.service.js";
+import { AccountsService } from "./accounts.service.js";
 import { AdminAuthService, AdminGuard, CurrentAdmin, type AdminClaims } from "./admin-auth.js";
 
-const Mobile = z.string().transform((s, ctx) => {
-  const r = normaliseNigerianMobile(s);
-  if (!r.ok) { ctx.addIssue({ code: "custom", message: "Enter a Nigerian mobile number." }); return z.NEVER; }
-  return r.e164;
-});
 const Text = (max = 200) => z.string().trim().min(1).max(max);
 const OptText = (max = 500) => z.string().trim().max(max).transform((s) => (s === "" ? null : s)).nullable().optional();
 const PoolKind = z.enum(["campus", "open", "accessible"]);
@@ -23,20 +18,57 @@ const Kobo = z.union([z.string().regex(/^\d+$/), z.number().int().nonnegative()]
 
 const actor = (a: AdminClaims): Actor => ({ id: a.staffId, label: `${a.name} (${a.role})` });
 
-/** Console sign-in: mobile OTP (requested through /auth/otp/request like everyone else), then an authenticator code. */
+/** Where a request came from, for rate limiting a public form; only a keyed hash is kept. */
+function sourceOf(req: Request): string {
+  const cf = req.headers["cf-connecting-ip"];
+  if (typeof cf === "string" && cf) return cf;
+  const xff = req.headers["x-forwarded-for"];
+  if (typeof xff === "string" && xff) return xff.split(",")[0]!.trim();
+  return req.ip ?? "unknown";
+}
+
+const Password = z.string().min(1, "Enter a password.").max(200);
+
+/**
+ * Console sign-in: username and password, then an authenticator code (NFR-SEC-03). Anyone may
+ * ask for an account; it waits for a platform administrator. Forgotten passwords are reset with
+ * a one-time link a platform administrator issues.
+ */
 @Controller("admin/auth")
 export class AdminAuthController {
   constructor(
-    @Inject(OtpService) private readonly otp: OtpService,
     @Inject(AdminAuthService) private readonly auth: AdminAuthService,
+    @Inject(AccountsService) private readonly accounts: AccountsService,
   ) {}
 
-  @Post("verify")
+  @Post("login")
   @HttpCode(HttpStatus.OK)
-  async verify(@Body() body: unknown) {
-    const b = validate(z.object({ mobile: Mobile, code: z.string() }), body);
-    await this.otp.verify(b.mobile, b.code);
-    return this.auth.afterOtp(b.mobile);
+  async login(@Body() body: unknown) {
+    const b = validate(z.object({ username: z.string().trim().min(1, "Enter your username.").max(60), password: Password }), body);
+    return this.auth.login(b.username, b.password);
+  }
+
+  @Post("register")
+  @HttpCode(HttpStatus.CREATED)
+  async register(@Body() body: unknown, @Req() req: Request) {
+    const b = validate(z.object({
+      name: Text(80),
+      username: z.string().trim().min(1, "Choose a username.").max(60),
+      email: z.string().trim().max(200).optional().transform((v) => (v ? v : null))
+        .refine((v) => v === null || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), "Enter an email address like name@example.com, or leave it empty."),
+      password: Password,
+    }), body);
+    return this.accounts.register(b, sourceOf(req));
+  }
+
+  @Get("reset/:token")
+  describeReset(@Param("token") token: string) { return this.accounts.describeReset(token); }
+
+  @Post("reset")
+  @HttpCode(HttpStatus.OK)
+  async reset(@Body() body: unknown) {
+    const b = validate(z.object({ token: z.string().min(20).max(100), password: Password }), body);
+    return this.accounts.completeReset(b.token, b.password);
   }
 
   /** Second factor (NFR-SEC-03): the code from the administrator's authenticator app. */
@@ -55,8 +87,43 @@ export class AdminController {
   constructor(
     @Inject(LocationsService) private readonly locations: LocationsService,
     @Inject(GateAuthService) private readonly gate: GateAuthService,
+    @Inject(AccountsService) private readonly accounts: AccountsService,
     @Inject(PG_POOL) private readonly pool: pg.Pool,
   ) {}
+
+  // ——— Console accounts: platform administrators only ———
+
+  private platformOnly(a: AdminClaims) {
+    if (a.role !== "platform_admin") throw new ApiError(HttpStatus.FORBIDDEN, "PLATFORM_ADMIN_ONLY", "Only a platform administrator can manage console accounts.");
+  }
+
+  @Get("accounts")
+  listAccounts(@CurrentAdmin() a: AdminClaims) { this.platformOnly(a); return this.accounts.listConsole(); }
+
+  @Post("accounts/:id/approve")
+  @HttpCode(HttpStatus.OK)
+  async approve(@CurrentAdmin() a: AdminClaims, @Param("id", ParseUUIDPipe) id: string, @Body() body: unknown) {
+    this.platformOnly(a);
+    const b = validate(z.object({ role: z.enum(["ops_admin", "platform_admin"]) }), body);
+    await this.accounts.approve(actor(a), id, b.role);
+    return this.accounts.listConsole();
+  }
+
+  @Post("accounts/:id/:action")
+  @HttpCode(HttpStatus.OK)
+  async accountAction(@CurrentAdmin() a: AdminClaims, @Param("id", ParseUUIDPipe) id: string, @Param("action") action: string, @Body() body: unknown) {
+    this.platformOnly(a);
+    switch (action) {
+      case "reject": await this.accounts.reject(actor(a), id); break;
+      case "deactivate": await this.accounts.deactivate(actor(a), id); break;
+      case "reactivate": await this.accounts.reactivate(actor(a), id); break;
+      case "role": await this.accounts.setRole(actor(a), id, validate(z.object({ role: z.enum(["ops_admin", "platform_admin"]) }), body).role); break;
+      case "reset-authenticator": await this.accounts.resetAuthenticator(actor(a), id); break;
+      case "reset-link": return this.accounts.createResetLink(actor(a), id);
+      default: throw new ApiError(HttpStatus.NOT_FOUND, "NOT_FOUND", "No such action.");
+    }
+    return this.accounts.listConsole();
+  }
 
   @Get("me")
   me(@CurrentAdmin() a: AdminClaims) {
@@ -171,19 +238,32 @@ export class AdminController {
     return { revoked: true };
   }
 
+  /** Attendants sign in to the gate app with a username and password set here. */
   @Post("locations/:id/attendants")
   async addAttendant(@CurrentAdmin() a: AdminClaims, @Param("id", ParseUUIDPipe) id: string, @Body() body: unknown) {
-    const b = validate(z.object({ mobile: Mobile, name: Text(80) }), body);
+    const b = validate(z.object({ name: Text(80), username: z.string().trim().min(1, "Choose a username.").max(60), password: Password }), body);
     await this.locations.get(id, { includeDrafts: true });
-    let attendantId: string;
-    try {
-      attendantId = await this.gate.createAttendant({ lotId: id, mobile: b.mobile, name: b.name, createdBy: actor(a).label });
-    } catch (err) {
-      if ((err as { code?: string }).code === "23505") throw new ApiError(HttpStatus.CONFLICT, "ALREADY_STAFF", "That number already belongs to a staff account.");
-      throw err;
-    }
-    await this.locations.audit(this.pool, actor(a), "attendant.create", id, "staff_account", attendantId, null, { name: b.name });
+    const attendantId = await this.accounts.createAttendant(actor(a), id, b);
+    await this.locations.audit(this.pool, actor(a), "attendant.create", id, "staff_account", attendantId, null, { name: b.name, username: b.username.trim().toLowerCase() });
     return { id: attendantId };
+  }
+
+  @Post("attendants/:id/password")
+  @HttpCode(HttpStatus.OK)
+  async attendantPassword(@CurrentAdmin() a: AdminClaims, @Param("id", ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const b = validate(z.object({ password: Password, username: z.string().trim().max(60).optional() }), body);
+    const lotId = await this.accounts.setAttendantPassword(actor(a), id, b.password, b.username || undefined);
+    await this.locations.audit(this.pool, actor(a), "attendant.password", lotId, "staff_account", id, null, {});
+    return { ok: true };
+  }
+
+  @Post("attendants/:id/:state")
+  @HttpCode(HttpStatus.OK)
+  async attendantState(@CurrentAdmin() a: AdminClaims, @Param("id", ParseUUIDPipe) id: string, @Param("state") state: string) {
+    if (state !== "deactivate" && state !== "reactivate") throw new ApiError(HttpStatus.NOT_FOUND, "NOT_FOUND", "No such action.");
+    const lotId = await this.accounts.setAttendantActive(id, state === "reactivate");
+    await this.locations.audit(this.pool, actor(a), `attendant.${state}`, lotId, "staff_account", id, null, {});
+    return { ok: true };
   }
 
   private async devices(lotId: string) {
@@ -193,8 +273,8 @@ export class AdminController {
   }
 
   private async attendants(lotId: string) {
-    const { rows } = await this.pool.query<{ id: string; display_name: string; mobile_e164: string; active: boolean }>(
-      "SELECT id, display_name, mobile_e164, active FROM staff_account WHERE lot_id = $1 AND role = 'attendant' ORDER BY display_name", [lotId]);
-    return rows.map((s) => ({ id: s.id, name: s.display_name, mobile: s.mobile_e164, active: s.active }));
+    const { rows } = await this.pool.query<{ id: string; display_name: string; username: string | null; active: boolean; last_login_at: Date | null }>(
+      "SELECT id, display_name, username, active, last_login_at FROM staff_account WHERE lot_id = $1 AND role = 'attendant' ORDER BY display_name", [lotId]);
+    return rows.map((s) => ({ id: s.id, name: s.display_name, username: s.username, active: s.active, lastLoginAt: s.last_login_at?.toISOString() ?? null }));
   }
 }

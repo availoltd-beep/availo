@@ -2,7 +2,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Icon } from "@availo/ui";
 import { api, session } from "./api.js";
 import { go, navigate, usePath } from "./router.js";
-import { SignIn } from "./screens/SignIn.js";
+import { ResetPassword, SignIn } from "./screens/SignIn.js";
+import { Accounts } from "./screens/Accounts.js";
 import { Locations } from "./screens/Locations.js";
 import { NewLocation } from "./screens/NewLocation.js";
 import { LocationScreen } from "./screens/Location.js";
@@ -32,6 +33,8 @@ export function App() {
     api<Admin>("GET", "/admin/me").then(setAdmin).catch(() => session.clear()).finally(() => setChecked(true));
   }, []);
 
+  // A reset link is opened by someone who can't sign in, so it comes before everything else.
+  if (path === "/reset") return <ResetPassword />;
   if (!checked) return null;
   if (!admin) return <SignIn onSignedIn={(a) => { setAdmin(a); navigate("/locations", true); }} />;
 
@@ -41,6 +44,7 @@ export function App() {
   if (loc) screen = <LocationScreen key={loc[1]} id={loc[1]!} />;
   else if (enq) screen = <EnquiryScreen key={enq[1]} id={enq[1]!} />;
   else if (path === "/enquiries") screen = <Enquiries />;
+  else if (path === "/accounts" && admin.role === "platform_admin") screen = <Accounts me={admin} />;
   else if (path === "/locations/new") screen = <NewLocation />;
   else { if (path !== "/locations") queueMicrotask(() => navigate("/locations", true)); screen = <Locations />; }
 
@@ -51,7 +55,7 @@ export function App() {
         <nav className="cx-nav" aria-label="Console">
           <a href="/locations" onClick={go("/locations")} aria-current={path.startsWith("/locations") ? "page" : undefined}><Icon name="building" size={18} />Locations</a>
           <a href="/enquiries" onClick={go("/enquiries")} aria-current={path.startsWith("/enquiries") ? "page" : undefined}><Icon name="receipt" size={18} />Enquiries{newEnquiries ? <span className="badge" aria-label={`${newEnquiries} new`}>{newEnquiries}</span> : null}</a>
-          <span><Icon name="account" size={18} />Accounts<em className="later">Sprint 6</em></span>
+          {admin.role === "platform_admin" ? <a href="/accounts" onClick={go("/accounts")} aria-current={path === "/accounts" ? "page" : undefined}><Icon name="account" size={18} />Accounts</a> : null}
           <span><Icon name="alert" size={18} />Incidents<em className="later">Sprint 6</em></span>
           <span><Icon name="receipt" size={18} />Reports<em className="later">Sprint 7</em></span>
         </nav>

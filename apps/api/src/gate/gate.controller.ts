@@ -1,9 +1,8 @@
 import { Body, Controller, Get, Headers, HttpCode, HttpStatus, Inject, Post, UseGuards } from "@nestjs/common";
 import { z } from "zod";
-import { normaliseNigerianMobile, normalisePlate } from "@availo/shared";
+import { normalisePlate } from "@availo/shared";
 import { ApiError } from "../common/errors.js";
 import { validate } from "../common/validate.js";
-import { OtpService } from "../auth/otp.service.js";
 import { PassService } from "../passes/pass.service.js";
 import { AllowRevokedDevice, AttendantGuard, DEVICE_HEADER, Gate, type GateContext } from "./attendant.guard.js";
 import { GateAuthService } from "./gate-auth.service.js";
@@ -26,7 +25,6 @@ const GateEvent = z.object({
 export class GateController {
   constructor(
     @Inject(GateAuthService) private readonly auth: GateAuthService,
-    @Inject(OtpService) private readonly otp: OtpService,
     @Inject(PassService) private readonly passes: PassService,
     @Inject(GateSyncService) private readonly sync: GateSyncService,
   ) {}
@@ -38,17 +36,14 @@ export class GateController {
     return this.auth.enrol(enrolmentCode);
   }
 
-  /** Attendant sign-in: OTP (requested via /auth/otp/request) on an enrolled device. */
-  @Post("auth/verify")
+  /** Attendant sign-in: username and password set in the console, on an enrolled phone. */
+  @Post("auth/login")
   @HttpCode(HttpStatus.OK)
-  async signIn(@Body() body: unknown, @Headers(DEVICE_HEADER) deviceToken?: string) {
-    const input = validate(z.object({ mobile: z.string(), code: z.string() }), body);
-    const m = normaliseNigerianMobile(input.mobile);
-    if (!m.ok) throw new ApiError(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Some fields need correcting.", { fields: [{ path: "mobile", message: "Enter a Nigerian mobile number." }] });
+  async login(@Body() body: unknown, @Headers(DEVICE_HEADER) deviceToken?: string) {
+    const input = validate(z.object({ username: z.string().trim().min(1, "Enter your username.").max(60), password: z.string().min(1, "Enter your password.").max(200) }), body);
     const device = await this.auth.deviceFromToken(deviceToken);
     if (!device) throw new ApiError(HttpStatus.UNAUTHORIZED, "DEVICE_NOT_ENROLLED", "Enrol this phone as a gate device first.");
-    await this.otp.verify(m.e164, input.code);
-    return this.auth.signIn(m.e164, device);
+    return this.auth.login(input.username, input.password, device);
   }
 
   /** NFR-OFF-01: every authorised pass for the next 24 hours, plus vehicles still on site. */

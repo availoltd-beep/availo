@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Field, Icon, naira } from "@availo/ui";
-import { normaliseNigerianMobile } from "@availo/shared";
 import { api, ApiError, type LocationDetail, type PoolKind, type Zone } from "../api.js";
 import { useToast } from "../App.js";
 import { go } from "../router.js";
@@ -268,7 +267,10 @@ function Details({ l, onSaved }: { l: LocationDetail; onSaved: (m: string) => vo
 function Gate({ l, onSaved }: { l: LocationDetail; onSaved: (m: string) => void }) {
   const [label, setLabel] = useState(`Gate phone ${l.devices.length + 1}`);
   const [code, setCode] = useState<string | null>(null);
-  const [att, setAtt] = useState({ name: "", mobile: "" });
+  const [att, setAtt] = useState({ name: "", username: "", password: "" });
+  const [shown, setShown] = useState<{ username: string; password: string } | null>(null);
+  const [changing, setChanging] = useState<string | null>(null);
+  const [newPassword, setNewPassword] = useState("");
   const [error, setError] = useState<string>();
   async function enrol() {
     setError(undefined);
@@ -280,11 +282,33 @@ function Gate({ l, onSaved }: { l: LocationDetail; onSaved: (m: string) => void 
     if (!reason) return;
     try { await api("POST", `/admin/devices/${id}/revoke`, { reason }); onSaved("Device revoked"); } catch (e) { setError(msg(e)); }
   }
+  // A readable password an administrator can read out or write down for the attendant.
+  const generate = () => {
+    const words = ["amber", "bay", "gate", "lagos", "navy", "pass", "zone", "kerb", "lane", "ramp", "space", "lot"];
+    const pick = () => words[crypto.getRandomValues(new Uint32Array(1))[0]! % words.length];
+    return `${pick()}-${pick()}-${1000 + (crypto.getRandomValues(new Uint32Array(1))[0]! % 9000)}-${pick()}`;
+  };
   async function addAttendant(e: React.FormEvent) {
     e.preventDefault(); setError(undefined);
-    const n = normaliseNigerianMobile(att.mobile.startsWith("0") || att.mobile.startsWith("+") ? att.mobile : `+234${att.mobile}`);
-    if (!n.ok) { setError("Enter the attendant's Nigerian mobile number."); return; }
-    try { await api("POST", `/admin/locations/${l.id}/attendants`, { name: att.name, mobile: n.e164 }); setAtt({ name: "", mobile: "" }); onSaved("Attendant added"); }
+    if (!att.name.trim() || !att.username.trim() || att.password.length < 10) { setError("Give the attendant a name, a username, and a password of at least 10 characters."); return; }
+    try {
+      await api("POST", `/admin/locations/${l.id}/attendants`, att);
+      setShown({ username: att.username.trim().toLowerCase(), password: att.password });
+      setAtt({ name: "", username: "", password: "" });
+      onSaved("Attendant added");
+    } catch (err) { setError(msg(err)); }
+  }
+  async function savePassword(id: string, username: string | null) {
+    setError(undefined);
+    try {
+      await api("POST", `/admin/attendants/${id}/password`, { password: newPassword });
+      setShown({ username: username ?? "", password: newPassword });
+      setChanging(null); setNewPassword(""); onSaved("Password changed");
+    } catch (err) { setError(msg(err)); }
+  }
+  async function setActive(id: string, active: boolean) {
+    setError(undefined);
+    try { await api("POST", `/admin/attendants/${id}/${active ? "reactivate" : "deactivate"}`, {}); onSaved(active ? "Attendant switched back on" : "Attendant switched off"); }
     catch (err) { setError(msg(err)); }
   }
   return (
@@ -308,16 +332,49 @@ function Gate({ l, onSaved }: { l: LocationDetail; onSaved: (m: string) => void 
       </div>
       <form className="cx-card" onSubmit={addAttendant} noValidate>
         <h2>Attendants</h2>
-        <p className="sub">Attendants sign in on an enrolled phone with a code sent to their mobile.</p>
-        <table className="cx-table"><tbody>
-          {l.attendants.map((a) => <tr key={a.id}><td className="name">{a.name}</td><td className="muted">{a.mobile}</td><td className="muted">{a.active ? "Active" : "Inactive"}</td></tr>)}
-          {l.attendants.length === 0 ? <tr><td className="muted">No attendants yet.</td></tr> : null}
-        </tbody></table>
+        <p className="sub">Attendants sign in to the gate app with the username and password you set here, on a phone enrolled to this location.</p>
+        <ul className="cx-accounts">
+          {l.attendants.map((a) => (
+            <li key={a.id} className={a.active ? undefined : "off"}>
+              <div><b>{a.name}</b><span className="muted">{a.username ?? "No username"} · {a.active ? "active" : "switched off"}</span></div>
+              {changing === a.id ? (
+                <div className="cx-inline-form">
+                  <Field label="New password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} hint="At least 10 characters." />
+                  <div className="cx-actions">
+                    <button type="button" className="av-btn outline" onClick={() => setNewPassword(generate())}>Suggest one</button>
+                    <button type="button" className="av-btn" disabled={newPassword.length < 10} onClick={() => savePassword(a.id, a.username)}>Save</button>
+                    <button type="button" className="av-link" onClick={() => { setChanging(null); setNewPassword(""); }}>Cancel</button>
+                  </div>
+                </div>
+              ) : (
+                <div className="cx-actions">
+                  {a.active ? <button type="button" className="av-btn outline" onClick={() => { setChanging(a.id); setNewPassword(""); }}>Change password</button> : null}
+                  <button type="button" className="av-btn outline" onClick={() => setActive(a.id, !a.active)}>{a.active ? "Switch off" : "Switch back on"}</button>
+                </div>
+              )}
+            </li>
+          ))}
+          {l.attendants.length === 0 ? <li className="muted">No attendants yet.</li> : null}
+        </ul>
+        {shown ? (
+          <div className="cx-link-card cx-card" role="status" style={{ boxShadow: "none" }}>
+            <b>Give these to the attendant</b>
+            <span>Username: <code>{shown.username}</code></span>
+            <span>Password: <code>{shown.password}</code></span>
+            <span className="av-hint">The password isn't shown again. They can't change it themselves; change it here if it's forgotten.</span>
+            <button type="button" className="av-link" onClick={() => setShown(null)}>Done</button>
+          </div>
+        ) : null}
+        <h3 className="cx-sub">Add an attendant</h3>
         <div className="cx-form">
           <Field label="Name" value={att.name} onChange={(e) => setAtt((x) => ({ ...x, name: e.target.value }))} />
-          <Field label="Mobile" prefix="+234" inputMode="tel" value={att.mobile} onChange={(e) => setAtt((x) => ({ ...x, mobile: e.target.value }))} />
+          <Field label="Username" autoCapitalize="none" spellCheck={false} value={att.username} onChange={(e) => setAtt((x) => ({ ...x, username: e.target.value }))} hint="e.g. bola.gate" />
         </div>
-        <div className="cx-actions"><button className="av-btn outline" type="submit">Add attendant</button></div>
+        <div style={{ display: "flex", gap: 10, alignItems: "flex-end" }}>
+          <div style={{ flexGrow: 1 }}><Field label="Password" value={att.password} onChange={(e) => setAtt((x) => ({ ...x, password: e.target.value }))} hint="At least 10 characters." /></div>
+          <button type="button" className="av-btn outline" onClick={() => setAtt((x) => ({ ...x, password: generate() }))}>Suggest one</button>
+        </div>
+        <div className="cx-actions"><button className="av-btn" type="submit">Add attendant</button></div>
         {error ? <div className="av-banner bad" role="alert">{error}</div> : null}
       </form>
     </div>

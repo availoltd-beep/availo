@@ -67,11 +67,14 @@ export const SEED = {
   guests: [
     { name: "Chidi Nwosu", mobile: "+2348030000010", plate: "APP321GH" },
   ],
-  /** Signs in to the console (US-139). */
+  /** Signs in to the console (US-139) with a username and password. Development and tests only. */
   admins: [
-    { name: "Operations Admin", mobile: "+2348030000090", role: "platform_admin" },
+    { name: "Operations Admin", mobile: "+2348030000090", username: "admin", password: "availo-dev-password", role: "platform_admin" },
   ],
 } as const;
+
+/** scrypt hash of SEED.admins[0].password ("availo-dev-password"); this seed never runs in production. */
+const DEV_ADMIN_PASSWORD_HASH = "scrypt$32768$8$1$1QIuVPEtNtTyEQHHWREbHQ$hcSdsUTsPMx5zM0bhP5o4Xwj1XpBFvKRv5oqCA3iPIE";
 
 const toMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 
@@ -125,8 +128,8 @@ export async function seed(client: pg.ClientBase): Promise<SeedResult> {
       locations[key] = await insertLocation(client, loc, "live");
     }
     const { rows: [admin] } = await client.query<{ id: string }>(
-      "INSERT INTO staff_account (mobile_e164, display_name, role, created_by) VALUES ($1, $2, $3, 'seed') RETURNING id",
-      [SEED.admins[0].mobile, SEED.admins[0].name, SEED.admins[0].role]);
+      "INSERT INTO staff_account (mobile_e164, username, display_name, role, password_hash, password_set_at, created_by) VALUES ($1, $2, $3, $4, $5, now(), 'seed') RETURNING id",
+      [SEED.admins[0].mobile, SEED.admins[0].username, SEED.admins[0].name, SEED.admins[0].role, DEV_ADMIN_PASSWORD_HASH]);
 
     const users: SeedResult["users"] = [];
     for (const d of SEED.drivers) {
@@ -166,7 +169,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   await client.connect();
   try {
     const r = await seed(client);
-    console.log(`Seeded ${Object.keys(r.locations).length} locations, ${r.users.length} staff drivers, ${r.guests.length} guest and an administrator (${SEED.admins[0].mobile}).`);
+    console.log(`Seeded ${Object.keys(r.locations).length} locations, ${r.users.length} staff drivers, ${r.guests.length} guest and an administrator (username ${SEED.admins[0].username}, password ${SEED.admins[0].password}).`);
   } finally {
     await client.end();
   }
