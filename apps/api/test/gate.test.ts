@@ -17,12 +17,13 @@ import request from "supertest";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { migrate, seed, SEED, type SeedResult } from "@availo/db";
 import { fromBase64Url, qrText } from "@availo/pass";
-import { DeviceRevokedError, GateClient, GateStore, NetworkError, type CacheDocument, type GateApi, type GateEvent } from "@availo/gate-client";
+import { DeviceRevokedError, GateClient, GateStore, NetworkError, type CacheDocument, type GateApi, type GateEvent, type BpCheckRecord } from "@availo/gate-client";
 import { AppModule } from "../src/app.module.js";
 import { loadConfig } from "../src/config.js";
 import { DevSmsSender } from "../src/sms/sms.js";
 import { GateAuthService } from "../src/gate/gate-auth.service.js";
 import { AccountsService } from "../src/admin/accounts.service.js";
+import { fromBase32, stepAt, totpAt } from "../src/admin/totp.js";
 
 const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://postgres@localhost:5432/availo_test";
 // Server and gate device share one clock here; CLOCK_SKEW is tested by moving the device alone.
@@ -53,6 +54,12 @@ class HttpGateApi implements GateApi {
   async sendEvents(events: GateEvent[]) {
     if (this.offline) throw new NetworkError("offline");
     const r = await http().post("/gate/events").set(this.headers()).send({ events });
+    if (r.status !== 200) throw new Error(JSON.stringify(r.body));
+    return r.body;
+  }
+  async sendBpChecks(checks: BpCheckRecord[]) {
+    if (this.offline) throw new NetworkError("offline");
+    const r = await http().post("/gate/bp-checks").set(this.headers()).send({ checks });
     if (r.status !== 200) throw new Error(JSON.stringify(r.body));
     return r.body;
   }
@@ -304,5 +311,77 @@ describe("Revocation (US-055)", () => {
     expect(r).toMatchObject({ remaining: 0 });
     expect(r.flagged[0]!.flags).toContain("DEVICE_REVOKED");
     expect((await pool.query("SELECT review_state FROM gate_event")).rows[0].review_state).toBe("flagged");
+  });
+});
+
+describe("Free BP checks", () => {
+  async function driverToken(i = 0) {
+    const m = SEED.drivers[i]!.mobile;
+    await http().post("/auth/otp/request").send({ mobile: m }).expect(202);
+    return (await http().post("/auth/otp/verify").send({ mobile: m, code: lastCode(m) }).expect(200)).body.accessToken as string;
+  }
+  async function adminToken() {
+    const r = await http().post("/admin/auth/login").send({ username: SEED.admins[0].username, password: SEED.admins[0].password }).expect(200);
+    return (await http().post("/admin/auth/mfa").send({ mfaToken: r.body.mfaToken, code: totpAt(fromBase32(r.body.secret), stepAt(clock.now())) }).expect(200)).body.accessToken as string;
+  }
+
+  it("taken offline at the gate, offered to the driver, kept only when they say so, and deletable", async () => {
+    const d = await enrolDevice();
+    const { api, client } = await gateDevice(d.accessToken, d.deviceToken);
+    api.offline = true;
+    const mine = await client.recordBpCheck({ systolic: 138, diastolic: 88, pulse: 76, offerTo: SEED.drivers[0]!.mobile.replace("+234", "0") });
+    await client.recordBpCheck({ systolic: 118, diastolic: 76, pulse: null, offerTo: "08099990000" }); // no Availo account
+    api.offline = false;
+    expect(await client.flush()).toMatchObject({ sent: 2, remaining: 0 });
+
+    const token = await driverToken();
+    const auth = { Authorization: `Bearer ${token}` };
+    const waiting = (await http().get("/me/bp-checks").set(auth).expect(200)).body;
+    expect(waiting.kept).toEqual([]);
+    expect(waiting.offered).toHaveLength(1);
+    expect(waiting.offered[0]).toMatchObject({ id: mine.id, systolic: 138, diastolic: 88, pulse: 76, band: "above", urgent: false });
+
+    // Another driver sees nothing, and cannot keep someone else's reading.
+    const other = { Authorization: `Bearer ${await driverToken(1)}` };
+    expect((await http().get("/me/bp-checks").set(other).expect(200)).body).toEqual({ offered: [], kept: [] });
+    await http().post(`/me/bp-checks/${mine.id}/keep`).set(other).expect(404);
+
+    const kept = (await http().post(`/me/bp-checks/${mine.id}/keep`).set(auth).expect(200)).body;
+    expect(kept.offered).toEqual([]);
+    expect(kept.kept[0]).toMatchObject({ id: mine.id, label: "Above the healthy range" });
+
+    expect((await http().delete(`/me/bp-checks/${mine.id}`).set(auth).expect(200)).body).toEqual({ offered: [], kept: [] });
+    const { rows } = await pool.query("SELECT user_id, kept_at FROM bp_check ORDER BY systolic");
+    expect(rows).toEqual([{ user_id: null, kept_at: null }, { user_id: null, kept_at: null }]);
+
+    // The console sees counts per location, never readings or people.
+    const admin = await adminToken();
+    const sum = (await http().get("/admin/bp-checks").set("Authorization", `Bearer ${admin}`).expect(200)).body;
+    expect(sum.locations).toEqual([expect.objectContaining({ checks: 2, healthy: 1, raised: 1, high: 0, veryHigh: 0, kept: 0 })]);
+    expect(JSON.stringify(sum)).not.toMatch(/138|2348/);
+  });
+
+  it("lapses after seven days if the driver never keeps it", async () => {
+    const d = await enrolDevice();
+    const { client } = await gateDevice(d.accessToken, d.deviceToken);
+    await client.recordBpCheck({ systolic: 150, diastolic: 95, pulse: null, offerTo: SEED.drivers[0]!.mobile });
+    await client.flush();
+    const auth = { Authorization: `Bearer ${await driverToken()}` };
+    expect((await http().get("/me/bp-checks").set(auth).expect(200)).body.offered[0].band).toBe("high");
+    clock.advance(8 * 86_400);
+    const later = { Authorization: `Bearer ${await driverToken()}` };
+    expect((await http().get("/me/bp-checks").set(later).expect(200)).body).toEqual({ offered: [], kept: [] });
+    expect((await pool.query("SELECT count(*)::int AS n FROM bp_check WHERE user_id IS NULL")).rows[0].n).toBe(1);
+  });
+
+  it("is applied once however often it is resent, and impossible readings are refused", async () => {
+    const d = await enrolDevice();
+    const headers = { Authorization: `Bearer ${d.accessToken}`, "X-Gate-Device": d.deviceToken };
+    const check = { id: "6f1b8a52-6f61-4c4f-9d47-4b7a1c2d3e4f", kind: "bp_check", occurredAt: clock.now().toISOString(), recordedOffline: false, systolic: 182, diastolic: 121, pulse: 90, offerTo: null };
+    expect((await http().post("/gate/bp-checks").set(headers).send({ checks: [check] }).expect(200)).body.results[0].outcome).toBe("accepted");
+    expect((await http().post("/gate/bp-checks").set(headers).send({ checks: [check] }).expect(200)).body.results[0].outcome).toBe("duplicate");
+    expect((await pool.query("SELECT band FROM bp_check")).rows).toEqual([{ band: "very_high" }]);
+    await http().post("/gate/bp-checks").set(headers).send({ checks: [{ ...check, id: "7f1b8a52-6f61-4c4f-9d47-4b7a1c2d3e4f", systolic: 80, diastolic: 90 }] }).expect(400);
+    await http().post("/gate/bp-checks").send({ checks: [check] }).expect(401);
   });
 });

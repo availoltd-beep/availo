@@ -6,6 +6,8 @@ import { DevSmsSender, RecordingSmsSender, SMS_SENDER, type SmsSender } from "./
 import { TermiiSmsSender } from "./sms/termii.js";
 import { SmsWebhooksController } from "./sms/sms-webhook.controller.js";
 import { HealthController } from "./health/health.controller.js";
+import { BpController } from "./bp/bp.controller.js";
+import { BpService } from "./bp/bp.service.js";
 import { TrainingController } from "./training/training.controller.js";
 import { TrainingService } from "./training/training.service.js";
 import { EnquiriesController } from "./enquiries/enquiries.controller.js";
@@ -48,7 +50,7 @@ export class AppModule {
       module: AppModule,
       imports: [DbModule],
       global: true,
-      controllers: [AuthController, RegistrationController, ReservationsController, PassesController, GateController, DriverController, PaymentsController, WebhooksController, LocationsController, AdminAuthController, AdminController, SmsWebhooksController, HealthController, EnquiriesController, TrainingController],
+      controllers: [AuthController, RegistrationController, ReservationsController, PassesController, GateController, DriverController, PaymentsController, WebhooksController, LocationsController, AdminAuthController, AdminController, SmsWebhooksController, HealthController, EnquiriesController, TrainingController, BpController],
       providers: [
         { provide: APP_CONFIG, useValue: config },
         { provide: CLOCK, useValue: overrides.clock ?? systemClock },
@@ -70,7 +72,7 @@ export class AppModule {
         PaymentJobs,
         LocationsService,
         AdminAuthService,
-        EnquiriesService, TrainingService,
+        EnquiriesService, TrainingService, BpService,
         AccountsService,
         AdminGuard,
       ],

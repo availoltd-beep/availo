@@ -290,3 +290,15 @@ fieldset.av-fieldset legend { font-weight: 600; font-size: 14px; margin-bottom: 
 
 /* Links inside a sentence keep their line height but get a finger-sized hit area. */
 .av-banner a, .av-banner .av-link, a.av-inline { display: inline-block; padding-block: 12px; margin-block: -12px; }
+
+/* Free BP check (gate) and readings (driver) */
+.av-bp-pair { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; align-items: center; }
+.av-bp-slash { font-size: 40px; font-weight: 300; color: var(--muted); padding-top: 8px; }
+.av-bp-result { display: grid; gap: 4px; justify-items: center; padding: 22px 16px; border-radius: var(--radius); background: var(--surface-2, #F4F6FB); text-align: center; }
+.av-bp-result b { font-size: 52px; line-height: 1; letter-spacing: -0.03em; }
+.av-bp-result span { color: var(--muted); font-size: 15px; }
+.av-bp-result strong { margin-top: 8px; font-size: 20px; }
+.av-bp-result.ok strong { color: var(--ok); }
+.av-bp-result.warn strong { color: var(--warn); }
+.av-bp-result.bad { background: var(--bad-soft); }
+.av-bp-result.bad strong { color: var(--bad); }

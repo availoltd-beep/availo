@@ -3,6 +3,7 @@ import { Shell, BrandBar } from "@availo/ui";
 import { Device } from "./device.js";
 import { GateProvider, useGate } from "./gate.js";
 import { usePath } from "./router.js";
+import { BpCheck } from "./screens/BpCheck.js";
 import { Exception } from "./screens/Exception.js";
 import { GateHome } from "./screens/GateHome.js";
 import { Pin } from "./screens/Pin.js";
@@ -34,6 +35,7 @@ function Routes({ onSignedOut }: { onSignedOut: () => void }) {
     case "/pin": return <Pin />;
     case "/plate": return <Plate />;
     case "/exception": return <Exception />;
+    case "/bp": return <BpCheck />;
     default: return <GateHome />;
   }
 }

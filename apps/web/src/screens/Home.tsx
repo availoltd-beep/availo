@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { BrandBar, Chip, Icon, Pool, Shell, displayPlate, naira, watDay, watTime } from "@availo/ui";
-import { api, OfflineError, type Availability, type Booking } from "../api.js";
+import { api, OfflineError, type Availability, type Booking, type BpReadings } from "../api.js";
 import { paysByWallet, useCached, useLot, useMe } from "../hooks.js";
 import { local } from "../local.js";
 import { go } from "../router.js";
@@ -19,6 +19,8 @@ export function Home() {
   const bookings = useCached<Booking[]>(() => api<Booking[]>("GET", "/reservations"), local.bookings, local.saveBookings);
   const [now, setNow] = useState<Availability | null>(null);
   const [nowOffline, setNowOffline] = useState(false);
+  const [bpWaiting, setBpWaiting] = useState(0);
+  useEffect(() => { api<BpReadings>("GET", "/me/bp-checks").then((r) => setBpWaiting(r.offered.length)).catch(() => undefined); }, []);
 
   useEffect(() => {
     if (!lot.data || lot.data.status !== "live" || !lot.data.openNow) { setNow(null); return; }
@@ -38,6 +40,13 @@ export function Home() {
       <BrandBar right={offline ? <Chip tone="status" icon="offline">Offline</Chip> : undefined} />
       <main className="av-main tight">
         <div className="av-greeting">{greeting()}{first ? `, ${first}` : ""}</div>
+        {bpWaiting ? (
+          <a className="av-item" href="/health" onClick={go("/health")}>
+            <span style={{ display: "flex", color: "var(--muted)" }}><Icon name="heart" /></span>
+            <span className="main"><strong>{bpWaiting === 1 ? "Your blood pressure reading is ready" : `${bpWaiting} blood pressure readings are ready`}</strong><small>Choose whether to keep {bpWaiting === 1 ? "it" : "them"}</small></span>
+            <Icon name="forward" size={18} />
+          </a>
+        ) : null}
         <div className="av-loc-bar">
           <div className="where">
             <span style={{ display: "flex", color: "var(--muted)" }}><Icon name="pin-map" /></span>

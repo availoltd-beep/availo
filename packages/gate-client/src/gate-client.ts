@@ -39,12 +39,32 @@ export interface GateEvent {
   recordedOffline: boolean;
 }
 
+/**
+ * A free blood pressure check, recorded by the attendant. It travels in the same encrypted
+ * queue as entries and exits. offerTo is the person's mobile number, only if they asked for
+ * the reading in their Availo app; the server never says whether that number has an account.
+ */
+export interface BpCheckRecord {
+  id: string;
+  kind: "bp_check";
+  occurredAt: string;
+  recordedOffline: boolean;
+  systolic: number;
+  diastolic: number;
+  pulse: number | null;
+  offerTo: string | null;
+}
+
+type Queued = GateEvent | BpCheckRecord;
+const isBp = (q: Queued): q is BpCheckRecord => q.kind === "bp_check";
+
 export interface SyncResult { id: string; outcome: "accepted" | "duplicate"; flags: string[] }
 
 /** Transport to the API. Implementations throw NetworkError when there is no connection. */
 export interface GateApi {
   fetchCache(): Promise<CacheDocument>;
   sendEvents(events: GateEvent[]): Promise<{ results: SyncResult[]; purge?: boolean }>;
+  sendBpChecks(checks: BpCheckRecord[]): Promise<{ results: SyncResult[] }>;
 }
 
 export class NetworkError extends Error {}
@@ -85,7 +105,7 @@ export class GateClient {
 
   /** Passes this device has recorded an entry or exit for that the server has not seen yet. */
   async touched(): Promise<Set<string>> {
-    return new Set((await this.store.peek<GateEvent>(10_000)).map((q) => q.event.passId).filter((x): x is string => !!x));
+    return new Set((await this.store.peek<Queued>(10_000)).map((q) => (isBp(q.event) ? undefined : q.event.passId)).filter((x): x is string => !!x));
   }
 
   get isOnline(): boolean {
@@ -118,8 +138,8 @@ export class GateClient {
     // Server state, then this device's own records that the server has not seen yet.
     const onSite = new Map<string, string>();
     for (const p of doc.passes) if (p.onSite) onSite.set(p.passId, doc.generatedAt);
-    for (const q of await this.store.peek<GateEvent>(10_000)) {
-      if (!q.event.passId) continue;
+    for (const q of await this.store.peek<Queued>(10_000)) {
+      if (isBp(q.event) || !q.event.passId) continue;
       if (q.event.kind === "entry") onSite.set(q.event.passId, q.event.occurredAt);
       else onSite.delete(q.event.passId);
     }
@@ -228,6 +248,13 @@ export class GateClient {
     return { id: this.newId(), occurredAt: this.now().toISOString(), recordedOffline: !this.online, ...fields };
   }
 
+  /** A BP check is recorded like any gate record: kept on the phone until the server has it. */
+  async recordBpCheck(input: { systolic: number; diastolic: number; pulse: number | null; offerTo: string | null }): Promise<BpCheckRecord> {
+    const r: BpCheckRecord = { id: this.newId(), kind: "bp_check", occurredAt: this.now().toISOString(), recordedOffline: !this.online, ...input };
+    await this.store.enqueue(r.id, r);
+    return r;
+  }
+
   pending(): Promise<number> {
     return this.store.pending();
   }
@@ -241,11 +268,14 @@ export class GateClient {
     let sent = 0;
     const flagged: SyncResult[] = [];
     for (;;) {
-      const batch = await this.store.peek<GateEvent>(batchSize);
+      const batch = await this.store.peek<Queued>(batchSize);
       if (batch.length === 0) break;
-      let reply;
+      const events = batch.map((b) => b.event).filter((e): e is GateEvent => !isBp(e));
+      const checks = batch.map((b) => b.event).filter(isBp);
+      let reply: { results: SyncResult[]; purge?: boolean } = { results: [] };
       try {
-        reply = await this.api.sendEvents(batch.map((b) => b.event));
+        if (events.length) reply = await this.api.sendEvents(events);
+        if (checks.length) reply = { ...reply, results: [...reply.results, ...(await this.api.sendBpChecks(checks)).results] };
         this.online = true;
       } catch (err) {
         if (err instanceof NetworkError) {

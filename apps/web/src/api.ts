@@ -144,3 +144,10 @@ export interface PaymentItem {
   booking: { id: string; reference: string; lot: string; window: { start: string; end: string } } | null;
   receipt: boolean;
 }
+
+/** A free BP check from an Availo car park: waiting for the person to keep it, or kept. */
+export interface BpReading {
+  id: string; measuredAt: string; systolic: number; diastolic: number; pulse: number | null; location: string;
+  band: "healthy" | "raised" | "above" | "high" | "very_high"; label: string; advice: string; urgent: boolean; offerExpiresAt?: string | null;
+}
+export interface BpReadings { offered: BpReading[]; kept: BpReading[] }

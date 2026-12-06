@@ -3,7 +3,7 @@ import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { beforeEach, describe, expect, it } from "vitest";
 import { pinHash, publicKeyFor, qrText, signPass, toBase64Url, type GatePassEntry } from "@availo/pass";
-import { DeviceRevokedError, GateClient, GateStore, NetworkError, type CacheDocument, type GateApi, type GateEvent, type SyncResult } from "../src/index.js";
+import { DeviceRevokedError, GateClient, GateStore, NetworkError, type CacheDocument, type GateApi, type GateEvent, type BpCheckRecord, type SyncResult } from "../src/index.js";
 
 const LOT = "11111111-1111-4111-8111-111111111111";
 const PASS = "33333333-3333-4333-8333-333333333333";
@@ -48,6 +48,16 @@ class FakeServer implements GateApi {
       return { id: e.id, outcome: dup ? "duplicate" : "accepted", flags: [] };
     });
     if (this.loseReply) throw new NetworkError("connection dropped after the server committed");
+    return { results };
+  }
+  bp = new Map<string, BpCheckRecord>();
+  async sendBpChecks(checks: BpCheckRecord[]) {
+    if (this.offline) throw new NetworkError("offline");
+    const results: SyncResult[] = checks.map((c) => {
+      const dup = this.bp.has(c.id);
+      this.bp.set(c.id, c);
+      return { id: c.id, outcome: dup ? "duplicate" : "accepted", flags: [] };
+    });
     return { results };
   }
 }
@@ -196,5 +206,24 @@ describe("Protecting the cache (NFR-OFF-05, US-055)", () => {
     await expect(gate.refreshCache()).rejects.toThrow(DeviceRevokedError);
     expect(await store.getCache()).toBeNull();
     expect(await gate.pending()).toBe(1);
+  });
+});
+
+describe("Free BP checks at the gate", () => {
+  it("queue with entries and exits, encrypted, and send once when signal returns", async () => {
+    server.offline = true;
+    expect(await gate.refreshCache()).toBe(false);
+    await gate.recordEntry(await gate.scan(qrText(signed, secret, t)), true);
+    const bp = await gate.recordBpCheck({ systolic: 138, diastolic: 88, pulse: 76, offerTo: "+2348031234567" });
+    expect(bp).toMatchObject({ kind: "bp_check", recordedOffline: true });
+    expect(await gate.pending()).toBe(2);
+    expect((await gate.flush()).remaining).toBe(2);
+    server.offline = false;
+    const r = await gate.flush();
+    expect(r).toMatchObject({ sent: 2, remaining: 0 });
+    expect(server.received.size).toBe(1);
+    expect(server.bp.get(bp.id)).toMatchObject({ systolic: 138, diastolic: 88, offerTo: "+2348031234567" });
+    // A reading never counts as a car on site.
+    expect((await gate.onSite()).size).toBe(1);
   });
 });

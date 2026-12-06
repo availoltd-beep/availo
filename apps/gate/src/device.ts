@@ -1,4 +1,4 @@
-import { DeviceRevokedError, GateClient, GateStore, NetworkError, type CacheDocument, type GateApi, type GateEvent, type SyncResult } from "@availo/gate-client";
+import { DeviceRevokedError, GateClient, GateStore, NetworkError, type CacheDocument, type GateApi, type GateEvent, type SyncResult, type BpCheckRecord } from "@availo/gate-client";
 
 const BASE = (import.meta.env.VITE_API_URL ?? "http://localhost:3000").replace(/\/$/, "");
 
@@ -46,6 +46,7 @@ export class Device {
     const api: GateApi = {
       fetchCache: () => call<CacheDocument>("GET", "/gate/cache", undefined, this.headers()),
       sendEvents: (events: GateEvent[]) => call<{ results: SyncResult[]; purge?: boolean }>("POST", "/gate/events", { events }, this.headers()),
+      sendBpChecks: (checks: BpCheckRecord[]) => call<{ results: SyncResult[] }>("POST", "/gate/bp-checks", { checks }, this.headers()),
     };
     this.client = new GateClient(store, api);
   }

@@ -34,6 +34,11 @@ export function Account() {
           <span className="main"><strong>Payments and receipts</strong><small>Every payment and refund, receipts as PDF</small></span>
           <Icon name="forward" size={18} />
         </a>
+        <a className="av-item" href="/health" onClick={go("/health")}>
+          <span style={{ display: "flex", color: "var(--muted)" }}><Icon name="heart" /></span>
+          <span className="main"><strong>Blood pressure checks</strong><small>Free checks at Availo car parks, kept only for you</small></span>
+          <Icon name="forward" size={18} />
+        </a>
         <div className="av-spacer" />
         <Button variant="outline" onClick={signOut}>Sign out</Button>
       </main>

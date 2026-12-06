@@ -1,6 +1,7 @@
 import { session } from "./api.js";
 import { navigate, usePath } from "./router.js";
 import { Account } from "./screens/Account.js";
+import { Health } from "./screens/Health.js";
 import { Bookings } from "./screens/Bookings.js";
 import { Code } from "./screens/Code.js";
 import { Details } from "./screens/Details.js";
@@ -47,6 +48,7 @@ export function App() {
     case "/wallet/top-up": return <TopUp />;
     case "/payments": return <Payments />;
     case "/account": return <Account />;
+    case "/health": return <Health />;
     default: queueMicrotask(() => navigate(signedIn ? "/home" : "/", true)); return null;
   }
 }

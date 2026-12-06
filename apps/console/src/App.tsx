@@ -9,6 +9,7 @@ import { NewLocation } from "./screens/NewLocation.js";
 import { LocationScreen } from "./screens/Location.js";
 import { Enquiries, EnquiryScreen } from "./screens/Enquiries.js";
 import { TrainingRequests, TrainingScreen } from "./screens/Training.js";
+import { BpChecks } from "./screens/BpChecks.js";
 
 export interface Admin { id: string; name: string; role: string }
 
@@ -50,6 +51,7 @@ export function App() {
   else if (path === "/enquiries") screen = <Enquiries />;
   else if (trn) screen = <TrainingScreen key={trn[1]} id={trn[1]!} />;
   else if (path === "/training") screen = <TrainingRequests />;
+  else if (path === "/bp-checks") screen = <BpChecks />;
   else if (path === "/accounts" && admin.role === "platform_admin") screen = <Accounts me={admin} />;
   else if (path === "/locations/new") screen = <NewLocation />;
   else { if (path !== "/locations") queueMicrotask(() => navigate("/locations", true)); screen = <Locations />; }
@@ -61,7 +63,8 @@ export function App() {
         <nav className="cx-nav" aria-label="Console">
           <a href="/locations" onClick={go("/locations")} aria-current={path.startsWith("/locations") ? "page" : undefined}><Icon name="building" size={18} />Locations</a>
           <a href="/enquiries" onClick={go("/enquiries")} aria-current={path.startsWith("/enquiries") ? "page" : undefined}><Icon name="receipt" size={18} />Parking enquiries{newEnquiries ? <span className="badge" aria-label={`${newEnquiries} new`}>{newEnquiries}</span> : null}</a>
-          <a href="/training" onClick={go("/training")} aria-current={path.startsWith("/training") ? "page" : undefined}><Icon name="heart" size={18} />Training requests{newTraining ? <span className="badge" aria-label={`${newTraining} new`}>{newTraining}</span> : null}</a>
+          <a href="/training" onClick={go("/training")} aria-current={path.startsWith("/training") ? "page" : undefined}><Icon name="list" size={18} />Training requests{newTraining ? <span className="badge" aria-label={`${newTraining} new`}>{newTraining}</span> : null}</a>
+          <a href="/bp-checks" onClick={go("/bp-checks")} aria-current={path === "/bp-checks" ? "page" : undefined}><Icon name="heart" size={18} />BP checks</a>
           {admin.role === "platform_admin" ? <a href="/accounts" onClick={go("/accounts")} aria-current={path === "/accounts" ? "page" : undefined}><Icon name="account" size={18} />Accounts</a> : null}
           <span><Icon name="alert" size={18} />Incidents<em className="later">Sprint 6</em></span>
           <span><Icon name="receipt" size={18} />Reports<em className="later">Sprint 7</em></span>

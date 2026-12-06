@@ -93,6 +93,19 @@ test("the demo: choose a location, pay at checkout, scan offline with zone direc
   await page.getByRole("button", { name: "Gate signal: off" }).click();
   await expect(g.getByText(/records? waiting to send/)).toHaveCount(0, { timeout: 45_000 });
 
+  // Free BP check at the gate, sent to Adaeze's app because she asked for it.
+  await g.getByRole("button", { name: "Free BP check" }).click();
+  await g.getByLabel("Top number").fill("138");
+  await g.getByLabel("Bottom number").fill("88");
+  await g.getByRole("button", { name: "Show result" }).click();
+  await expect(g.getByText("Above the healthy range")).toBeVisible();
+  await g.getByLabel("Their mobile number (optional)").fill("8030000001");
+  await shot(page, "demo-bp-gate");
+  await g.getByRole("button", { name: "Save and send to their app" }).click();
+  await expect(g.getByText(/Reading saved/)).toBeVisible();
+  await g.getByRole("button", { name: "Back to the gate" }).click();
+  await expect(g.getByText(/records? waiting to send/)).toHaveCount(0, { timeout: 45_000 });
+
   // Driver: the same account books from her staff wallet at UNILAG.
   await d.getByRole("link", { name: "Close pass" }).click();
   await d.getByRole("link", { name: "Change" }).click();
@@ -105,6 +118,12 @@ test("the demo: choose a location, pay at checkout, scan offline with zone direc
   // A signed-in driver opening the app afresh lands on Home, not a blank screen (router regression).
   await page.reload();
   await expect(page.frameLocator("#driver").getByRole("link", { name: "Reserve here" })).toBeVisible();
+  await d.getByRole("link", { name: /blood pressure reading is ready/ }).click();
+  await expect(d.getByText("138/88")).toBeVisible();
+  await shot(page, "demo-bp-driver");
+  await d.getByRole("button", { name: "Keep it" }).click();
+  await expect(d.getByRole("heading", { name: "Your readings" })).toBeVisible();
+  await expect(d.getByText("Above the healthy range · ", { exact: false })).toBeVisible();
 
   // Console: sign in and see the three locations (US-139).
   await c.getByLabel("Username").fill("admin");

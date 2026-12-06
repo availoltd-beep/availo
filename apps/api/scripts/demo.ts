@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import pg from "pg";
 import { IDBFactory } from "fake-indexeddb";
-import { DeviceRevokedError, GateClient, GateStore, NetworkError, type CacheDocument, type GateApi, type GateEvent, type SyncResult } from "@availo/gate-client";
+import { DeviceRevokedError, GateClient, GateStore, NetworkError, type CacheDocument, type GateApi, type GateEvent, type SyncResult, type BpCheckRecord } from "@availo/gate-client";
 import { fromBase64Url, qrText } from "@availo/pass";
 import { startPaystackSimulator, type PaystackSimulator } from "@availo/paystack-sim";
 
@@ -133,6 +133,10 @@ class GateLink implements GateApi {
   async sendEvents(events: GateEvent[]) {
     if (this.offline) throw new NetworkError("offline");
     return ok<{ results: SyncResult[] }>("POST", "/gate/events", { events }, this.h());
+  }
+  async sendBpChecks(checks: BpCheckRecord[]) {
+    if (this.offline) throw new NetworkError("offline");
+    return ok<{ results: SyncResult[] }>("POST", "/gate/bp-checks", { checks }, this.h());
   }
   resend(events: GateEvent[]) {
     return ok<{ results: SyncResult[] }>("POST", "/gate/events", { events }, this.h());

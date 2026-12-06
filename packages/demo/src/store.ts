@@ -57,6 +57,7 @@ export interface Db {
   devices: Array<{ id: string; label: string; code: string; token: string | null; lotId: string; revoked: boolean; at: string }>;
   sms: Array<{ id: number; to: string; body: string; at: string }>;
   lastPassShown: string | null;
+  bp: Array<{ id: string; lotId: string; measuredAt: string; systolic: number; diastolic: number; pulse: number | null; userId: string | null; kept: boolean }>;
 }
 
 const HOUR = 3_600_000;

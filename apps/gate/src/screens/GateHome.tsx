@@ -78,6 +78,7 @@ export function GateHome() {
           </div>
         ) : null}
         <div className="av-spacer" />
+        <button type="button" className="av-btn outline" style={{ minHeight: 56 }} onClick={() => navigate("/bp")}><Icon name="heart" />Free BP check</button>
         <button type="button" className="av-link" onClick={() => navigate("/exception")}>Record an exception</button>
       </main>
     </Shell>

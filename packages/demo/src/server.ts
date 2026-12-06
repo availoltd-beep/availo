@@ -1,6 +1,8 @@
 import { checkAvailability, convertHoldWithin, minimumCapacity, peakOccupancy, placeHold, reserve, withinOpeningHours, type RejectReason, type ReservationStore } from "@availo/engine";
 import { pinHash, publicKeyFor, qrText, signPass, toBase64Url, fromBase64Url, type GatePassEntry } from "@availo/pass";
-import { normaliseNigerianMobile, normalisePlate } from "@availo/shared";
+import { bpBand, normaliseNigerianMobile, normalisePlate } from "@availo/shared";
+
+interface BpIn { id: string; occurredAt: string; systolic: number; diastolic: number; pulse?: number | null; offerTo?: string | null }
 import { createStore, PROFILES, tariffOf, type Db, type DemoZone, type PoolKind } from "./store.js";
 
 /**
@@ -112,7 +114,7 @@ export function freshDb(): Db {
     // The demo gate starts enrolled-ready at SCIAN, the live pilot.
     attendants: [{ id: uuid(), ...DEMO.attendant, lotId: scian, active: true, lastLoginAt: null }],
     devices: [{ id: uuid(), label: "Gate phone 1", code: DEMO.enrolmentCode, token: null, lotId: scian, revoked: false, at }],
-    sms: [], lastPassShown: null,
+    sms: [], lastPassShown: null, bp: [],
   };
   const now = iso(new Date());
   for (const d of DEMO.drivers) {
@@ -190,9 +192,13 @@ export class DemoServer {
     if (m === "POST" && p === "/gate/devices/enrol") return this.enrol(String(b.enrolmentCode ?? ""));
     if (m === "POST" && p === "/gate/auth/login") return this.attendantSignIn(String(b.username ?? ""), String(b.password ?? ""), h["x-gate-device"]);
     if (m === "GET" && p === "/gate/cache") return this.gateCache(this.attendant(h));
+    if (m === "POST" && p === "/gate/bp-checks") return this.bpRecord(this.attendant(h), (b.checks ?? []) as BpIn[]);
     if (m === "POST" && p === "/gate/events") { this.attendant(h); return this.gateEvents((b.events ?? []) as GateEventIn[]); }
     // ——— Driver ———
     const user = this.driver(h);
+    if (m === "GET" && p === "/me/bp-checks") return this.bpMine(user.id);
+    if (m === "POST" && (x = /^\/me\/bp-checks\/([^/]+)\/keep$/.exec(p))) { const r = this.db.bp.find((y) => y.id === x![1] && y.userId === user.id); if (!r) return notFound(); r.kept = true; return this.bpMine(user.id); }
+    if (m === "DELETE" && (x = /^\/me\/bp-checks\/([^/]+)$/.exec(p))) { const r = this.db.bp.find((y) => y.id === x![1] && y.userId === user.id); if (!r) return notFound(); r.userId = null; r.kept = false; return this.bpMine(user.id); }
     if (m === "GET" && p === "/me") return this.me(user);
     if (m === "GET" && p === "/lots") return this.locationList(false);
     if (m === "GET" && (x = /^\/lots\/([^/]+)\/availability$/.exec(p))) return this.availability(user, x[1]!, q);
@@ -882,6 +888,27 @@ export class DemoServer {
     const accessToken = `t.${hex(16)}`;
     this.db.tokens[accessToken] = { userId: a.id, kind: "attendant", deviceId: d.id, expiresAt: iso(new Date(Date.now() + 12 * 3_600_000)) };
     return { accessToken, expiresIn: 43_200, attendant: { id: a.id, name: a.name }, lotId: d.lotId };
+  }
+
+  // ——— Free BP checks: taken at the gate, kept in the driver app only if the driver says so ———
+  private bpRecord(lotId: string, checks: BpIn[]) {
+    return { results: checks.map((c) => {
+      if (this.db.bp.some((y) => y.id === c.id)) return { id: c.id, outcome: "duplicate", flags: [] };
+      const n = c.offerTo ? normaliseNigerianMobile(c.offerTo) : null;
+      const user = n?.ok ? this.db.users.find((u) => u.mobile === n.e164) : undefined;
+      this.db.bp.push({ id: c.id, lotId, measuredAt: c.occurredAt, systolic: c.systolic, diastolic: c.diastolic, pulse: c.pulse ?? null, userId: user?.id ?? null, kept: false });
+      return { id: c.id, outcome: "accepted", flags: [] };
+    }) };
+  }
+
+  private bpMine(userId: string) {
+    const view = (r: Db["bp"][number]) => ({
+      id: r.id, measuredAt: r.measuredAt, systolic: r.systolic, diastolic: r.diastolic, pulse: r.pulse,
+      location: this.db.locations.find((l) => l.id === r.lotId)?.name ?? "Availo car park",
+      offerExpiresAt: r.kept ? null : iso(new Date(Date.parse(r.measuredAt) + 7 * 86_400_000)), ...bpBand(r.systolic, r.diastolic),
+    });
+    const mine = this.db.bp.filter((r) => r.userId === userId).sort((a, b) => b.measuredAt.localeCompare(a.measuredAt));
+    return { offered: mine.filter((r) => !r.kept).map(view), kept: mine.filter((r) => r.kept).map(view) };
   }
 
   private attendant(h: Record<string, string>) {
