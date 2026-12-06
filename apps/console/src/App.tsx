@@ -8,6 +8,7 @@ import { Locations } from "./screens/Locations.js";
 import { NewLocation } from "./screens/NewLocation.js";
 import { LocationScreen } from "./screens/Location.js";
 import { Enquiries, EnquiryScreen } from "./screens/Enquiries.js";
+import { TrainingRequests, TrainingScreen } from "./screens/Training.js";
 
 export interface Admin { id: string; name: string; role: string }
 
@@ -16,10 +17,12 @@ export function App() {
   const path = usePath();
   const [admin, setAdmin] = useState<Admin | null>(null);
   const [newEnquiries, setNewEnquiries] = useState(0);
+  const [newTraining, setNewTraining] = useState(0);
   // The count of unread enquiries beside the menu link, refreshed on every page change.
   useEffect(() => {
     if (!admin) return;
     api<{ newCount: number }>("GET", "/admin/enquiries").then((r) => setNewEnquiries(r.newCount)).catch(() => undefined);
+    api<{ newCount: number }>("GET", "/admin/training-enquiries").then((r) => setNewTraining(r.newCount)).catch(() => undefined);
   }, [admin, path]);
   const [checked, setChecked] = useState(false);
 
@@ -40,10 +43,13 @@ export function App() {
 
   const loc = /^\/locations\/([0-9a-f-]{36})$/.exec(path);
   const enq = /^\/enquiries\/([0-9a-f-]{36})$/.exec(path);
+  const trn = /^\/training\/([0-9a-f-]{36})$/.exec(path);
   let screen: ReactNode;
   if (loc) screen = <LocationScreen key={loc[1]} id={loc[1]!} />;
   else if (enq) screen = <EnquiryScreen key={enq[1]} id={enq[1]!} />;
   else if (path === "/enquiries") screen = <Enquiries />;
+  else if (trn) screen = <TrainingScreen key={trn[1]} id={trn[1]!} />;
+  else if (path === "/training") screen = <TrainingRequests />;
   else if (path === "/accounts" && admin.role === "platform_admin") screen = <Accounts me={admin} />;
   else if (path === "/locations/new") screen = <NewLocation />;
   else { if (path !== "/locations") queueMicrotask(() => navigate("/locations", true)); screen = <Locations />; }
@@ -54,7 +60,8 @@ export function App() {
         <div className="cx-brand"><div className="av-mark" aria-hidden="true">A</div><div><b>Availo</b><small>Operations console</small></div></div>
         <nav className="cx-nav" aria-label="Console">
           <a href="/locations" onClick={go("/locations")} aria-current={path.startsWith("/locations") ? "page" : undefined}><Icon name="building" size={18} />Locations</a>
-          <a href="/enquiries" onClick={go("/enquiries")} aria-current={path.startsWith("/enquiries") ? "page" : undefined}><Icon name="receipt" size={18} />Enquiries{newEnquiries ? <span className="badge" aria-label={`${newEnquiries} new`}>{newEnquiries}</span> : null}</a>
+          <a href="/enquiries" onClick={go("/enquiries")} aria-current={path.startsWith("/enquiries") ? "page" : undefined}><Icon name="receipt" size={18} />Parking enquiries{newEnquiries ? <span className="badge" aria-label={`${newEnquiries} new`}>{newEnquiries}</span> : null}</a>
+          <a href="/training" onClick={go("/training")} aria-current={path.startsWith("/training") ? "page" : undefined}><Icon name="heart" size={18} />Training requests{newTraining ? <span className="badge" aria-label={`${newTraining} new`}>{newTraining}</span> : null}</a>
           {admin.role === "platform_admin" ? <a href="/accounts" onClick={go("/accounts")} aria-current={path === "/accounts" ? "page" : undefined}><Icon name="account" size={18} />Accounts</a> : null}
           <span><Icon name="alert" size={18} />Incidents<em className="later">Sprint 6</em></span>
           <span><Icon name="receipt" size={18} />Reports<em className="later">Sprint 7</em></span>

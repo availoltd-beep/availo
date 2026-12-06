@@ -51,6 +51,10 @@ test.afterAll(() => { preview?.kill("SIGTERM"); });
 test("the demo: choose a location, pay at checkout, scan offline with zone direction, sync, book from a wallet elsewhere, and the console", async () => {
   const browser = await chromium.launch(EXEC ? { executablePath: EXEC } : {});
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  // The demo's SCIAN is open Monday to Saturday, so run it on a weekday morning whatever today is.
+  const weekday = new Date();
+  while ([0, 6].includes(weekday.getUTCDay())) weekday.setUTCDate(weekday.getUTCDate() + 1);
+  await page.clock.install({ time: new Date(`${weekday.toISOString().slice(0, 10)}T09:00:00Z`) });
   await page.goto("http://localhost:4180/");
   const d = page.frameLocator("#driver");
   const g = page.frameLocator("#gate");

@@ -19,3 +19,9 @@ if (menuBtn && menu) {
 const year = document.getElementById("year");
 if (year) year.textContent = String(new Date().getFullYear());
 }
+
+// The mobile fields show +234 in front, so "803 123 4567" means +234 803 123 4567.
+export function fullMobile(value) {
+  const v = value.replace(/[\s-]/g, "");
+  return /^[789][01]\d{8}$/.test(v) ? `+234${v}` : v;
+}

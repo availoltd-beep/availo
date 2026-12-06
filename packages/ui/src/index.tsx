@@ -8,7 +8,7 @@ import { useId } from "react";
 type IconName =
   | "back" | "forward" | "close" | "check" | "bell" | "car" | "calendar" | "home" | "list" | "wallet" | "account" | "pin-map"
   | "offline" | "online" | "access" | "clock" | "exit" | "entry" | "search" | "phone" | "scan" | "keypad" | "minus" | "plus"
-  | "x" | "alert" | "sync" | "lock" | "card" | "bank" | "receipt" | "building" | "edit" | "pause" | "play" | "layers";
+  | "x" | "alert" | "sync" | "lock" | "card" | "bank" | "receipt" | "building" | "edit" | "pause" | "play" | "layers" | "heart";
 
 const PATHS: Record<IconName, ReactNode> = {
   back: <path d="M15 18l-6-6 6-6" />,
@@ -21,6 +21,7 @@ const PATHS: Record<IconName, ReactNode> = {
   home: <><path d="M4 11l8-7 8 7v9H4z" /><path d="M10 20v-5h4v5" /></>,
   list: <><path d="M9 6h11M9 12h11M9 18h11" /><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01" /></>,
   wallet: <><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M3 10h18" /><path d="M16 14.5h2" /></>,
+  heart: <><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z" /><path d="M3 12h4l2-3 3 6 2-3h7" /></>,
   account: <><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 4-6 8-6s8 2 8 6" /></>,
   "pin-map": <><path d="M12 21s-7-6.2-7-11a7 7 0 0114 0c0 4.8-7 11-7 11z" /><circle cx="12" cy="10" r="2.5" /></>,
   offline: <><path d="M3 3l18 18" /><path d="M8.5 16.5a5 5 0 017 0" /><path d="M5 12.5a10 10 0 014.5-2.3" /><path d="M14.8 10.3A10 10 0 0119 12.5" /><path d="M12 20h.01" /></>,

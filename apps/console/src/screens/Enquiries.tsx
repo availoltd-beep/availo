@@ -20,7 +20,7 @@ export function Enquiries() {
   return (
     <>
       <div className="cx-head">
-        <div><h1>Enquiries</h1><p>Property owners who filled in "List your parking" on availosolutions.com. {rows ? `${fresh} new.` : ""}</p></div>
+        <div><h1>Parking enquiries</h1><p>Property owners who filled in "List your parking" on availosolutions.com. {rows ? `${fresh} new.` : ""}</p></div>
       </div>
       {error ? <div className="av-banner bad" role="alert">{error}</div> : null}
       <div className="cx-card" style={{ padding: 0 }}>
@@ -67,7 +67,7 @@ export function EnquiryScreen({ id }: { id: string }) {
     <>
       <div className="cx-head">
         <div>
-          <div className="cx-crumb"><a href="/enquiries" onClick={go("/enquiries")}>Enquiries</a> /</div>
+          <div className="cx-crumb"><a href="/enquiries" onClick={go("/enquiries")}>Parking enquiries</a> /</div>
           <h1>{e.organisation}</h1>
           <p><span className={`cx-enq ${e.status}`}>{STATUS_LABEL[e.status]}</span> {e.reference} · received {when(e.createdAt)}</p>
         </div>

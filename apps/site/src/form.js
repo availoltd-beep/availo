@@ -3,7 +3,7 @@ import "@fontsource/plus-jakarta-sans/latin-600.css";
 import "@fontsource/plus-jakarta-sans/latin-800.css";
 import "./styles.css";
 import "./form.css";
-import { initMenu } from "./menu.js";
+import { fullMobile, initMenu } from "./menu.js";
 
 initMenu();
 
@@ -109,7 +109,7 @@ form.addEventListener("submit", (e) => {
   for (const el of form.elements) {
     if (!el.name || el.type === "file" || el.type === "submit") continue;
     if (el.type === "checkbox") { if (el.checked) data.append(el.name, el.value); continue; }
-    data.append(el.name, el.value);
+    data.append(el.name, el.name === "mobile" ? fullMobile(el.value) : el.value);
   }
   for (const f of files) data.append("attachments", f, f.name);
 

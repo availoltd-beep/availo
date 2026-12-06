@@ -3,18 +3,17 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Availo · Parking and logistics for Nigerian cities</title>
-  <meta name="description" content="Availo connects drivers with parking that would otherwise sit empty, and builds logistics solutions for Nigerian cities. Book a space by the hour in Lagos." />
+  <title>Availo · Parking and health safety for Nigerian cities</title>
+  <meta name="description" content="Book parking by the hour in Lagos, and learn first aid, CPR and road crash response with Availo Health Safety. Free blood pressure checks at selected Availo car parks." />
   <meta name="theme-color" content="#0E1A36" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <meta property="og:title" content="Availo" />
-  <meta property="og:description" content="Parking space, when and where you need it. Book by the hour in Lagos." />
+  <meta property="og:title" content="Availo · Parking and health safety for Nigerian cities" />
+  <meta property="og:description" content="Book parking by the hour in Lagos, and learn first aid, CPR and road crash response with Availo Health Safety. Free blood pressure checks at selected Availo car parks." />
   <meta property="og:type" content="website" />
   <script type="module" src="/src/main.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-
   <header class="top">
     <div class="wrap top-row">
       <a class="brand" href="/" aria-label="Availo home">
@@ -23,6 +22,7 @@
       </a>
       <nav class="nav" aria-label="Main">
         <a href="#parking">Parking</a>
+        <a href="/health/">Health Safety</a>
         <a href="#owners">For property owners</a>
         <a href="#logistics">Logistics</a>
         <a href="#apps">Sign in</a>
@@ -36,6 +36,7 @@
     <nav class="mobile-menu" id="mobile-menu" aria-label="Main" hidden>
       <div class="wrap">
         <a href="#parking">Parking</a>
+        <a href="/health/">Health Safety</a>
         <a href="#owners">For property owners</a>
         <a href="#logistics">Logistics</a>
         <a href="#apps">Sign in</a>
@@ -48,15 +49,15 @@
     <section class="hero">
       <div class="wrap hero-grid">
         <div class="hero-copy">
-          <h1>Parking space, when and where you need it.</h1>
-          <p class="lede">Availo connects drivers in Lagos with parking that would otherwise sit empty. Choose a location, book the hours you need, and show your pass at the gate.</p>
+          <h1>Space to park. Skills to save a life.</h1>
+          <p class="lede">Availo makes Nigerian cities easier to move around and safer to live in. Book parking by the hour in Lagos, and learn what to do when someone near you needs help.</p>
           <div class="hero-actions">
             <a class="btn btn-amber" href="https://app.availosolutions.com">Book parking</a>
-            <a class="btn btn-line" href="/list-your-parking/">List your parking</a>
+            <a class="btn btn-line" href="/health/">Health Safety courses</a>
           </div>
         </div>
 
-        <figure class="lot" aria-label="A parking lot seen from above, with spaces becoming available">
+        <figure class="lot" aria-label="An Availo car park seen from above, with spaces coming free and a blood pressure check point at the entrance">
           <svg viewBox="0 0 440 400" role="img" aria-hidden="true">
             <defs>
               <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -72,6 +73,11 @@
             <g class="row" id="row-top"></g>
             <!-- bottom row of bays -->
             <g class="row" id="row-bottom"></g>
+            <!-- free BP check point at the entrance -->
+            <g class="bp-point" transform="translate(6 120)">
+              <rect width="40" height="40" rx="10" fill="#F5A524"/>
+              <path d="M28.4 13.1a4.6 4.6 0 0 0-6.5 0l-.9.9-.9-.9a4.6 4.6 0 0 0-6.5 6.5l.9.9 6.5 6.3 6.5-6.3.9-.9a4.6 4.6 0 0 0 0-6.5z" fill="none" stroke="#0E1A36" stroke-width="2.2" stroke-linejoin="round"/>
+            </g>
             <!-- entry arrow -->
             <path d="M18 200h34m-10-9 10 9-10 9" fill="none" stroke="#F5A524" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
@@ -79,13 +85,65 @@
             <span class="key key-free"></span> Free now
             <span class="key key-taken"></span> Booked
             <span class="key key-access"></span> Accessible
+            <span class="key key-bp"></span> Free BP check
           </figcaption>
         </figure>
       </div>
     </section>
 
+    <section class="band band-light services" aria-labelledby="services-title">
+      <div class="wrap">
+        <h2 id="services-title">Two services, one Availo</h2>
+        <div class="service-grid">
+          <article class="service">
+            <span class="service-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9.5 17V7h3.5a3 3 0 0 1 0 6H9.5"/></svg></span>
+            <h3>Parking</h3>
+            <p>Choose a location, book the hours you need and pay securely. Your pass works at the gate even when the network is down.</p>
+            <ul class="service-list">
+              <li>Hourly booking in Lagos</li>
+              <li>Accessible spaces kept for those who need them</li>
+              <li>Property owners earn from empty spaces</li>
+            </ul>
+            <div class="service-actions">
+              <a class="btn btn-navy" href="https://app.availosolutions.com">Book parking</a>
+              <a class="text-link" href="/list-your-parking/">List your parking</a>
+            </div>
+          </article>
+          <article class="service">
+            <span class="service-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/><path d="M3 12h4l2-3 3 6 2-3h7"/></svg></span>
+            <h3>Health Safety</h3>
+            <p>Hands-on first aid training for the public, for government agencies and for workplaces, so the people nearby know what to do in the first minutes.</p>
+            <ul class="service-list">
+              <li>CPR, road crash response and everyday first aid</li>
+              <li>Group training on your site</li>
+              <li>Free blood pressure checks at selected car parks</li>
+            </ul>
+            <div class="service-actions">
+              <a class="btn btn-navy" href="/health/">Explore Health Safety</a>
+              <a class="text-link" href="/health/enquire/?for=group">Train your team</a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="band band-navy meet" aria-labelledby="meet-title">
+      <div class="wrap split">
+        <div>
+          <h2 id="meet-title">Where the two meet</h2>
+          <p>Thousands of people pass through a car park every week. We use that moment to make the city a little safer.</p>
+        </div>
+        <dl class="facts">
+          <div><dt>Free BP checks where you park</dt><dd>A two-minute blood pressure check at selected Availo car parks, at no cost.</dd></div>
+          <div><dt>First aid at the gate</dt><dd>Our gate attendants learn the same first aid we teach the public.</dd></div>
+          <div><dt>Free parking on course days</dt><dd>Book a course at an Availo location and your parking is included.</dd></div>
+        </dl>
+      </div>
+    </section>
+
     <section class="band band-light" id="parking">
       <div class="wrap">
+        <p class="service-tag"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9.5 17V7h3.5a3 3 0 0 1 0 6H9.5"/></svg><span>Parking</span></p>
         <h2>Book a space in three steps</h2>
         <ol class="steps">
           <li>
@@ -108,6 +166,7 @@
     <section class="band band-navy" id="owners">
       <div class="wrap split">
         <div>
+          <p class="service-tag on-navy"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9.5 17V7h3.5a3 3 0 0 1 0 6H9.5"/></svg><span>Parking</span></p>
           <h2>Earn from parking you're not using</h2>
           <p>Hotels, offices, estates and open grounds hold spaces that sit empty for hours every day. Availo opens them to drivers who need them, at the times you choose, and runs the whole service: bookings, payments, attendants at the gate and settlement.</p>
           <p>Your own guests and staff are not affected. The public layer runs alongside them, on spaces you release.</p>
@@ -118,6 +177,26 @@
           <div><dt>We operate</dt><dd>Booking, payment, gate attendants, incidents and reporting.</dd></div>
           <div><dt>You earn</dt><dd>A share of every booking, with statements you can check.</dd></div>
         </dl>
+      </div>
+    </section>
+
+    <section class="band band-light" id="health">
+      <div class="wrap split">
+        <div>
+          <p class="service-tag"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/><path d="M3 12h4l2-3 3 6 2-3h7"/></svg><span>Health Safety</span></p>
+          <h2>The first ten minutes are yours</h2>
+          <p>When someone collapses at a market or is hurt in a crash, the people nearby decide what happens next. Some members of SCIAN, our first partner, live with spinal injuries caused by well-meaning rescuers. We teach Nigerians what to do, and what never to do, until trained help arrives.</p>
+          <div class="hero-actions">
+            <a class="btn btn-navy" href="/health/#courses">See the courses</a>
+            <a class="btn btn-outline" href="/health/enquire/?for=group">Request group training</a>
+          </div>
+        </div>
+        <div class="numbers" aria-labelledby="numbers-title">
+          <p class="numbers-title" id="numbers-title">Save these numbers now</p>
+          <div class="number"><b>112</b><span>National emergency line, free from any network</span></div>
+          <div class="number"><b>767</b><span>Lagos State emergency line, ambulance included</span></div>
+          <p class="numbers-note">Say where you are, what happened and how many people are hurt. Stay on the line.</p>
+        </div>
       </div>
     </section>
 
@@ -133,7 +212,6 @@
         </div>
       </div>
     </section>
-
     <section class="band band-navy" id="apps">
       <div class="wrap">
         <h2>Sign in to Availo</h2>
@@ -166,14 +244,30 @@
   </main>
 
   <footer class="foot">
-    <div class="wrap foot-row">
-      <span class="brand">
-        <span class="mark mark-sm" aria-hidden="true">A</span>
-        <span>Availo</span>
-      </span>
-      <span>Lagos, Nigeria</span>
-      <a href="mailto:hello@availosolutions.com">hello@availosolutions.com</a>
-      <span>© <span id="year">2026</span> Availo</span>
+    <div class="wrap">
+      <div class="foot-cols">
+        <div class="foot-brand">
+          <span class="brand"><span class="mark mark-sm" aria-hidden="true">A</span><span>Availo</span></span>
+          <p>Parking, health safety and logistics for Nigerian cities. Lagos, Nigeria.</p>
+        </div>
+        <nav aria-label="Parking links">
+          <h2>Parking</h2>
+          <a href="https://app.availosolutions.com">Book parking</a>
+          <a href="/list-your-parking/">List your parking</a>
+        </nav>
+        <nav aria-label="Health Safety links">
+          <h2>Health Safety</h2>
+          <a href="/health/#courses">Courses</a>
+          <a href="/health/enquire/?for=group">Group training</a>
+          <a href="/health/#bp">Free BP checks</a>
+        </nav>
+        <nav aria-label="Contact">
+          <h2>Contact</h2>
+          <a href="mailto:hello@availosolutions.com">hello@availosolutions.com</a>
+          <span>In an emergency, call 112</span>
+        </nav>
+      </div>
+      <p class="foot-legal">© <span id="year">2026</span> Availo. Our courses teach first aid; they don't replace a doctor.</p>
     </div>
   </footer>
 </body>

@@ -79,3 +79,13 @@ export interface Enquiry extends Omit<EnquiryRow, "attachments"> {
   statusChangedAt: string | null; statusChangedBy: string | null;
   attachments: Array<{ id: string; filename: string; contentType: string; sizeBytes: number }>;
 }
+
+export type TrainingCourse = "cpr_aed" | "road_crash" | "everyday" | "parents" | "bp_day";
+export interface TrainingRow {
+  id: string; reference: string; audience: "individual" | "group"; name: string; organisation: string | null; organisationType: string | null;
+  people: number; courses: TrainingCourse[]; status: EnquiryStatus; createdAt: string;
+}
+export interface TrainingRequest extends TrainingRow {
+  mobile: string; email: string | null; location: string | null; preferredMonth: string | null; message: string | null;
+  statusChangedAt: string | null; statusChangedBy: string | null;
+}
